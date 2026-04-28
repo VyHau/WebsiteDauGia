@@ -1,0 +1,38 @@
+from fastapi import FastAPI
+from app.models import base, user, product, auction, financial, order, notification
+from app.core.database import init_db
+from app.api.auth import router as auth_router
+from app.api.ekyc import router as ekyc_router
+from app.api.auctions import router as auctions_router
+from app.api.orders import router as orders_router
+from app.services.auction_closer import start_scheduler
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Lifecycle Khởi động
+    init_db()
+    start_scheduler()
+    yield
+    # Lifecycle Tắt máy
+    pass
+
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI(title="Auction API", version="1.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(auth_router)
+app.include_router(ekyc_router)
+app.include_router(auctions_router)
+app.include_router(orders_router)
+
+@app.get("/")
+def read_root():
+    return {"message": "Welcome to Auction Platform API"}

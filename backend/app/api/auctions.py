@@ -1,0 +1,421 @@
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
+from sqlalchemy.orm import Session
+from app.api.dependencies import get_db, get_current_user
+from app.models.user import User
+from app.models.enums import UserVerificationStatus, ProductCondition, AuctionStatus
+from app.models.product import Product, Image, Category
+from app.models.auction import Auction, FeeConfig
+from app.services.ekyc_service import EkycService
+from typing import List, Optional
+from datetime import datetime, timezone
+import asyncio
+from uuid import UUID
+from decimal import Decimal
+from pydantic import BaseModel
+from fastapi import WebSocket, WebSocketDisconnect
+from app.services.bidding_service import BiddingService
+from app.core.websocket import manager
+
+from app.models.financial import Wallet, WalletTransaction
+from app.models.enums import WalletType, TransactionType, ProductStatus
+from app.models.user import ReputationHistory
+from app.core.config import settings
+from app.services.wallet_service import release_deposit
+
+router = APIRouter(prefix="/auctions", tags=["auctions"])
+
+@router.get("/categories")
+def get_categories(db: Session = Depends(get_db)):
+    """Lấy danh sách các danh mục hỗ trợ đăng sản phẩm"""
+    categories = db.query(Category).all()
+    return [{"id": str(cat.id), "name": cat.name} for cat in categories]
+
+@router.get("")
+def get_auctions(
+    status: Optional[str] = None,
+    category_id: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    query = db.query(Auction)
+    if status:
+        # Chuyển đổi String thành kiểu Enum
+        from app.models.enums import AuctionStatus
+        status_val = status.upper()
+        if status_val == "CLOSED":
+            # Nếu là lọc 'CLOSED', ta lấy tất cả các trạng thái đã kết thúc
+            query = query.filter(Auction.status.in_([
+                AuctionStatus.ENDED, 
+                AuctionStatus.FAILED, 
+                AuctionStatus.CANCELLED,
+                AuctionStatus.REJECTED
+            ]))
+        else:
+            try:
+                status_enum = AuctionStatus(status_val)
+                query = query.filter(Auction.status == status_enum)
+            except ValueError:
+                pass # Nếu truyền linh tinh thì bỏ qua
+            
+    if category_id:
+        # Join product table
+        from app.models.product import Product
+        query = query.join(Product).filter(Product.category_id == category_id)
+        
+    auctions = query.order_by(Auction.end_time.asc()).limit(50).all()
+    results = []
+    
+    # Eager load related product & cover image usually happens here natively using options
+    # Ta xử lý nhẹ thông qua query loop
+    for auc in auctions:
+        if not auc.product: continue
+        
+        cover_image = next((img.file_url for img in auc.product.images if img.is_cover), None)
+        if not cover_image and auc.product.images:
+             cover_image = auc.product.images[0].file_url
+             
+        results.append({
+            "id": str(auc.id),
+            "product_name": auc.product.name,
+            "cover_image": cover_image,
+            "start_time": str(auc.start_time),
+            "end_time": str(auc.end_time),
+            "current_price": float(auc.current_price) if auc.current_price else 0.0,
+            "status": auc.status.value if auc.status else ""
+        })
+    return results
+
+@router.get("/{auction_id}")
+def get_auction_detail(auction_id: str, db: Session = Depends(get_db)):
+    auction = db.query(Auction).filter(Auction.id == auction_id).first()
+    if not auction:
+        raise HTTPException(status_code=404, detail="Phiên đấu giá không tồn tại")
+        
+    images = [{"url": img.file_url, "is_cover": img.is_cover} for img in auction.product.images]
+    
+    # Lấy thêm profile Seller
+    seller = db.query(User).filter(User.id == auction.user_id).first()
+    
+    return {
+        "id": str(auction.id),
+        "product_name": auction.product.name,
+        "description": auction.product.description,
+        "origin": auction.product.origin,
+        "condition": auction.product.condition.value if auction.product.condition else None,
+        "images": images,
+        "start_price": float(auction.start_price),
+        "current_price": float(auction.current_price),
+        "step_price": float(auction.step_price),
+        "deposit_amount": float(auction.deposit_amount),
+        "start_time": str(auction.start_time),
+        "end_time": str(auction.end_time),
+        "status": auction.status.value,
+        "seller": {
+            "id": str(seller.id),
+            "name": seller.full_name,
+            "reputation_score": seller.reputation_score
+        }
+    }
+
+@router.get("/{auction_id}/bids")
+def get_bid_history(auction_id: str, db: Session = Depends(get_db)):
+    bids = db.query(Bid).filter(Bid.auction_id == auction_id).order_by(Bid.bid_time.desc()).all()
+    # Để nặc danh một phần, ta che bớt tên User
+    results = []
+    for bid in bids:
+        bidder = db.query(User).filter(User.id == bid.user_id).first()
+        masked_name = bidder.full_name[:2] + "****" + bidder.full_name[-1] if bidder else "Ẩn danh"
+        results.append({
+            "id": str(bid.id),
+            "bidder_name": masked_name,
+            "bid_amount": float(bid.bid_amount),
+            "bid_time": str(bid.bid_time)
+        })
+    return results
+
+from app.services.auction_closer import process_ended_auctions
+@router.get("/test-cronjob")
+def trigger_cronjob():
+    """Trigger thủ công để kiểm tra thuật toán"""
+    process_ended_auctions()
+    return {"message": "Đã chạy chốt phiên thủ công!"}
+
+
+@router.post("/create-auction")
+async def create_auction(
+    # Product fields
+    name: str = Form(...),
+    description: str = Form(...),
+    origin: str = Form(...),
+    category_id: str = Form(...),
+    condition: ProductCondition = Form(...),
+    # Auction fields
+    start_price: Decimal = Form(...),
+    step_price: Decimal = Form(...),
+    deposit_amount: Decimal = Form(...),
+    start_time: datetime = Form(...),
+    end_time: datetime = Form(...),
+    # Images
+    files: List[UploadFile] = File(None),
+    # Optional relist source
+    relist_id: Optional[str] = Form(None),
+    # Dependencies
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # 1. Kiểm tra xác thực CCCD
+    if current_user.verification_status != UserVerificationStatus.VERIFIED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, 
+            detail="Bạn cần xác thực CCCD để đăng bán"
+        )
+        
+    # 2. Kiểm tra tính hợp lệ dữ liệu
+    if end_time <= start_time:
+        raise HTTPException(status_code=400, detail="Thời gian kết thúc phải lớn hơn thời gian bắt đầu")
+    if start_price <= 0 or deposit_amount <= 0 or step_price <= 0:
+        raise HTTPException(status_code=400, detail="Các khoản tiền liên quan phải lớn hơn 0")
+    
+    # Nếu không có file mới, bắt buộc phải có relist_id để lấy lại ảnh cũ
+    if (not files or len(files) == 0) and not relist_id:
+        raise HTTPException(status_code=400, detail="Phải có ít nhất một hình ảnh sản phẩm")
+
+    # Kiểm tra tồn tại của Danh mục
+    try:
+        category_id = UUID(category_id)
+    except:
+        raise HTTPException(status_code=400, detail="Danh mục sản phẩm không hợp lệ hoặc chưa chọn")
+
+    category_exists = db.query(Category).filter(Category.id == category_id).first()
+    if not category_exists:
+        raise HTTPException(status_code=400, detail="Danh mục sản phẩm không tồn tại trong hệ thống")
+
+    # 3. Xử lý ảnh
+    uploaded_urls = []
+    if files and len(files) > 0:
+        try:
+            # Upload toàn bộ ảnh mới lên ImgBB
+            upload_tasks = []
+            for idx, img in enumerate(files):
+                img_bytes = await img.read()
+                filename = f"prod_{current_user.id}_{int(datetime.now().timestamp())}_{idx}.jpg"
+                upload_tasks.append(EkycService.upload_image(img_bytes, filename))
+                
+            uploaded_urls = await asyncio.gather(*upload_tasks)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Lỗi khi tải ảnh lên server: {str(e)}")
+    elif relist_id:
+        # Lấy lại ảnh từ phiên cũ
+        from app.models.product import Image as ProductImage
+        old_images = db.query(ProductImage).join(Auction, ProductImage.product_id == Auction.product_id)\
+            .filter(Auction.id == relist_id).order_by(ProductImage.is_cover.desc()).all()
+        uploaded_urls = [img.file_url for img in old_images]
+        
+        if not uploaded_urls:
+            raise HTTPException(status_code=400, detail="Không tìm thấy ảnh từ phiên cũ để đăng lại")
+
+    # Truy vấn cấu hình phí mặc định
+    platform_fee_config = db.query(FeeConfig).filter(FeeConfig.name == 'PLATFORM_FEE').first()
+    cancel_fee_config = db.query(FeeConfig).filter(FeeConfig.name == 'CANCELLATION_FEE').first()
+    
+    # Sử dụng mức phí % mặc định nếu chưa cấu hình
+    platform_fee_pct = platform_fee_config.percentage if platform_fee_config else Decimal('5.00')
+    cancel_fee_pct = cancel_fee_config.percentage if cancel_fee_config else Decimal('10.00')
+
+    # Trạng thái phiên đấu giá
+    now = datetime.now(start_time.tzinfo) if start_time.tzinfo else datetime.now()
+    auction_status = AuctionStatus.ACTIVE if start_time <= now else AuctionStatus.PENDING
+
+    # 4. Giao dịch Database (Database Transaction)
+    try:
+        # Bước 1: Lưu Sản Phẩm
+        new_product = Product(
+            category_id=category_id,
+            name=name,
+            condition=condition,
+            description=description,
+            origin=origin,
+        )
+        db.add(new_product)
+        db.flush() # Để lấy product.id
+
+        # Bước 2: Lưu Hình Ảnh (Ảnh đầu tiên làm Cover)
+        for idx, url in enumerate(uploaded_urls):
+            new_image = Image(
+                product_id=new_product.id,
+                file_url=url,
+                is_cover=(idx == 0)
+            )
+            db.add(new_image)
+
+        # Bước 3 & 4: Lưu Phiên Đấu Giá
+        new_auction = Auction(
+            user_id=current_user.id,
+            product_id=new_product.id,
+            start_price=start_price,
+            current_price=start_price, # Giá hiện tại khởi điểm bằng giá bắt đầu
+            step_price=step_price,
+            deposit_amount=deposit_amount,
+            platform_fee=platform_fee_pct,
+            cancellation_fee=cancel_fee_pct,
+            start_time=start_time,
+            end_time=end_time,
+            status=auction_status
+        )
+        db.add(new_auction)
+        
+        # Commit toàn bộ nếu thành công
+        db.commit()
+        return {
+            "message": "Tạo phiên đấu giá thành công", 
+            "product_id": str(new_product.id),
+            "auction_id": str(new_auction.id)
+        }
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Lỗi database: {str(e)}")
+        
+class BidRequest(BaseModel):
+    bid_amount: Decimal
+
+@router.post("/{auction_id}/bid")
+async def place_bid(
+    auction_id: str,
+    payload: BidRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.verification_status != UserVerificationStatus.VERIFIED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, 
+            detail="Bạn cần xác nhận Thẻ CCCD trước khi tham gia đấu giá"
+        )
+        
+    try:
+        result = await BiddingService.process_bid(db, current_user, auction_id, payload.bid_amount)
+        return {"message": "Đạt giá thành công", "data": result}
+    except HTTPException as http_exc:
+        raise http_exc
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Lỗi hệ thống: {str(e)}")
+
+@router.websocket("/ws/{auction_id}")
+async def auction_websocket(websocket: WebSocket, auction_id: str):
+    await manager.connect(websocket, auction_id)
+    try:
+        while True:
+            # Liên tục chờ tín hiệu heartbeat để giữ ngàm socket
+            data = await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket, auction_id)
+
+@router.post("/{auction_id}/cancel")
+async def cancel_auction(
+    auction_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    try:
+        # Bắt buộc lock phiên
+        auction = db.query(Auction).filter(Auction.id == auction_id).with_for_update().first()
+        if not auction:
+            raise HTTPException(status_code=404, detail="Phiên đấu giá không tồn tại")
+            
+        if str(auction.user_id) != str(current_user.id):
+            raise HTTPException(status_code=403, detail="Chỉ Chủ sở hữu mới có quyền huỷ phiên đấu giá")
+            
+        if auction.status not in (AuctionStatus.PENDING, AuctionStatus.ACTIVE):
+            raise HTTPException(status_code=400, detail="Không thể hủy phiên đấu giá đã kết thúc hoặc đã hủy")
+            
+        # 1. Tính toán Phạt
+        phi_huy = (auction.cancellation_fee / Decimal('100.0')) if auction.cancellation_fee is not None else Decimal('0.10')
+        total_penalty = auction.start_price * phi_huy
+        
+        seller_wallet = db.query(Wallet).filter(Wallet.user_id == current_user.id).with_for_update().first()
+        if not seller_wallet or seller_wallet.available_balance < total_penalty:
+            raise HTTPException(status_code=400, detail=f"Không đủ tiền để trả phí hủy ngang phiên! Ví khả dụng cần tối thiểu {total_penalty} VNĐ")
+            
+        admin_wallet = db.query(Wallet).filter(Wallet.user_id == settings.ADMIN_SYSTEM_ID).with_for_update().first()
+        
+        # 2. Xử lý phân bổ tiền phạt
+        seller_wallet.available_balance -= total_penalty
+        db.add(WalletTransaction(
+            source_wallet_id=seller_wallet.id,
+            transaction_type=TransactionType.PENALTY,
+            amount=total_penalty,
+            reference_id=f"cancel_{auction.id}",
+            transaction_time=datetime.now()
+        ))
+        
+        # Phân loại luồng Trúng Bid hay Chưa
+        bids = db.query(Bid).filter(Bid.auction_id == auction.id).all()
+        # Sort danh sách user_id tránh Deadlock khi lock Multi-Wallets
+        unique_bidders = sorted(list(set(str(b.user_id) for b in bids)))
+        
+        if len(unique_bidders) == 0:
+            # Trường hợp A1: CHƯA có Bid -> Sàn ăn 100% Phạt
+            if admin_wallet:
+                admin_wallet.available_balance += total_penalty
+                db.add(WalletTransaction(
+                    destination_wallet_id=admin_wallet.id,
+                    transaction_type=TransactionType.TRANSFER,
+                    amount=total_penalty,
+                    reference_id=f"cancel_recv_{auction.id}",
+                    transaction_time=datetime.now()
+                ))
+        else:
+            # Trường hợp A2: ĐÃ có Bid -> Sàn ăn phí Sàn, Bidders được chia tiền bồi thường
+            phi_san_ratio = (auction.platform_fee / Decimal('100.0')) if auction.platform_fee is not None else Decimal('0.05')
+            admin_share = total_penalty * phi_san_ratio
+            bidder_total_share = total_penalty - admin_share
+            share_per_bidder = bidder_total_share / Decimal(str(len(unique_bidders)))
+            
+            if admin_wallet:
+                admin_wallet.available_balance += admin_share
+                db.add(WalletTransaction(
+                    destination_wallet_id=admin_wallet.id,
+                    transaction_type=TransactionType.FEE, # Biến luồng thành phí
+                    amount=admin_share,
+                    reference_id=f"cancel_fee_{auction.id}",
+                    transaction_time=datetime.now()
+                ))
+                
+            for bidder_id in unique_bidders:
+                bidder_wallet = db.query(Wallet).filter(Wallet.user_id == bidder_id).with_for_update().first()
+                if bidder_wallet:
+                    bidder_wallet.available_balance += share_per_bidder
+                    db.add(WalletTransaction(
+                        destination_wallet_id=bidder_wallet.id,
+                        transaction_type=TransactionType.TRANSFER, # Quà đền bù
+                        amount=share_per_bidder,
+                        reference_id=f"cancel_comp_{auction.id}",
+                        transaction_time=datetime.now()
+                    ))
+                # Gỡ đóng băng tiền cọc bằng hàm có sẵn
+                release_deposit(db, user_id=bidder_id, amount=auction.deposit_amount, reference_id=f"r_canc_{auction.id}")
+
+        # 3. Kéo State
+        auction.status = AuctionStatus.CANCELLED
+        product = db.query(Product).filter(Product.id == auction.product_id).first()
+        if product:
+            product.status = ProductStatus.AVAILABLE
+            
+        # 4. Trừ Uy tín (Nặng)
+        db.add(ReputationHistory(
+            user_id=current_user.id,
+            score_change=-50,
+            reason=f"Phạt hệ thống: Hủy ngang lô hàng phiên {auction.id}.",
+            created_at=datetime.now().date()
+        ))
+        # Đồng bộ luôn điểm Gốc
+        current_user.reputation_score = max(0, current_user.reputation_score - 50)
+        
+        db.commit()
+        return {"message": "Hủy phiên đấu giá thành công!", "penalty_applied": total_penalty}
+        
+    except HTTPException as e:
+        db.rollback()
+        raise e
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Lỗi hệ thống khi hủy lệnh: {str(e)}")

@@ -1,0 +1,29 @@
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import Layout from './components/Layout';
+import Home from './pages/Home';
+import AuctionList from './pages/AuctionList';
+import AuctionDetail from './pages/AuctionDetail';
+import CreateAuction from './pages/CreateAuction';
+import Checkout from './pages/Checkout';
+import Login from './pages/Login';
+import Profile from './pages/Profile';
+
+function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route path="/" element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route path="login" element={<Login />} />
+          <Route path="profile" element={<Profile />} />
+          <Route path="auctions" element={<AuctionList />} />
+          <Route path="auctions/create" element={<CreateAuction />} />
+          <Route path="auctions/:id" element={<AuctionDetail />} />
+          <Route path="invoices/:invoice_id/checkout" element={<Checkout />} />
+        </Route>
+      </Routes>
+    </Router>
+  )
+}
+
+export default App;
