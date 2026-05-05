@@ -128,14 +128,15 @@ export default function Profile() {
     };
 
     const handleSendOTP = async () => {
-        if (!phoneNumber) {
-            alert('Vui lòng nhập số điện thoại');
+        const phoneToUse = profile?.phone_number;
+        if (!phoneToUse) {
+            alert('Lỗi: Tài khoản của bạn không có số điện thoại.');
             return;
         }
         setPinLoading(true);
         try {
             setupRecaptcha();
-            const formattedPhone = phoneNumber.startsWith('0') ? '+84' + phoneNumber.slice(1) : phoneNumber;
+            const formattedPhone = phoneToUse.startsWith('0') ? '+84' + phoneToUse.slice(1) : phoneToUse;
             const appVerifier = window.recaptchaVerifier;
             const confirmation = await signInWithPhoneNumber(auth, formattedPhone, appVerifier);
             setConfirmationResult(confirmation);
@@ -270,14 +271,10 @@ export default function Profile() {
                             <div className="space-y-6">
                                 <div>
                                     <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Số điện thoại xác thực</label>
-                                    <input 
-                                        type="tel" 
-                                        placeholder="Ví dụ: 0901234567" 
-                                        className="input-luxury w-full bg-[#F9F8F6]"
-                                        value={phoneNumber}
-                                        onChange={(e) => setPhoneNumber(e.target.value)}
-                                    />
-                                    <p className="text-[9px] text-muted mt-2 italic">Mã OTP sẽ được gửi qua SMS đến số điện thoại này.</p>
+                                    <div className="input-luxury w-full bg-gray-100 text-charcoal opacity-70 cursor-not-allowed">
+                                        {profile?.phone_number}
+                                    </div>
+                                    <p className="text-[9px] text-muted mt-2 italic">Mã OTP sẽ được gửi qua SMS đến số điện thoại đăng ký tài khoản của bạn.</p>
                                 </div>
                                 <div className="flex gap-4 pt-4 border-t border-borderline">
                                     <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50">Hủy</button>
