@@ -100,7 +100,8 @@ def get_my_profile(current_user: User = Depends(get_current_user), db: Session =
         "is_admin": is_admin,
         "wallet": {
             "available_balance": float(wallet.available_balance) if wallet else 0.0,
-            "frozen_balance": float(wallet.frozen_balance) if wallet else 0.0
+            "frozen_balance": float(wallet.frozen_balance) if wallet else 0.0,
+            "has_pin": bool(wallet.pin_code) if wallet else False
         }
     }
 

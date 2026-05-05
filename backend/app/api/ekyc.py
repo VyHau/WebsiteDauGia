@@ -42,6 +42,7 @@ async def verify_kyc(
         user_db.identity_front_image = front_url
         user_db.identity_back_image = back_url
         user_db.verification_status = UserVerificationStatus.VERIFIED
+     
         
         db.commit()
         return {"message": "Xác thực danh tính eKYC thành công!", "id_card": id_card}

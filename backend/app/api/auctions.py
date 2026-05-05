@@ -4,7 +4,7 @@ from app.api.dependencies import get_db, get_current_user
 from app.models.user import User
 from app.models.enums import UserVerificationStatus, ProductCondition, AuctionStatus
 from app.models.product import Product, Image, Category
-from app.models.auction import Auction, FeeConfig
+from app.models.auction import Auction, Bid, FeeConfig
 from app.services.ekyc_service import EkycService
 from typing import List, Optional
 from datetime import datetime, timezone

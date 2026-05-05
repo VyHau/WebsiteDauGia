@@ -20,6 +20,7 @@ router = APIRouter(tags=["orders"])
 class CheckoutRequest(BaseModel):
     dia_chi_giao_hang: str
     ghi_chu: str = ""
+    pin_code: str
 
 @router.get("/invoices/{invoice_id}")
 def get_invoice_detail(
@@ -135,7 +136,15 @@ async def checkout_invoice(
         if not auction:
             raise HTTPException(status_code=500, detail="Có lỗi khi truy xuất thông tin phiên đối chiếu")
             
-        # Bước 2: Xử lý tiền tệ
+        # Bước 2: Xử lý tiền tệ và bảo mật PIN
+        wallet = db.query(Wallet).filter(Wallet.user_id == current_user.id).first()
+        if not wallet or not wallet.pin_code:
+            raise HTTPException(status_code=400, detail="Bạn chưa thiết lập mã PIN bảo mật cho ví. Vui lòng thiết lập tại Hồ sơ trước khi thanh toán.")
+            
+        from app.core.security import verify_password
+        if not verify_password(payload.pin_code, wallet.pin_code):
+            raise HTTPException(status_code=400, detail="Mã PIN không chính xác!")
+
         tong_tien_hang = auction.current_price
         tien_coc_da_giu = auction.deposit_amount
         so_tien_con_lai = tong_tien_hang - tien_coc_da_giu
