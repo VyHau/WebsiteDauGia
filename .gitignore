@@ -39,3 +39,6 @@ Thumbs.db
 # Local scratch scripts
 scratch_*.py
 check_enum.py
+
+
+**/firebase-admin.json
