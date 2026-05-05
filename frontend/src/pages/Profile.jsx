@@ -199,7 +199,10 @@ export default function Profile() {
                            <div className="space-y-4">
                                 <p className="text-sm">Trạng thái: <strong className="uppercase tracking-widest text-[10px] ml-2 bg-white px-2 py-1 border border-borderline">{profile.verification_status}</strong></p>
                                 {profile.verification_status !== 'VERIFIED' && (
-                                     <button className="bg-gold text-mahogany-dark px-6 py-2 text-xs font-bold uppercase tracking-widest">
+                                     <button 
+                                        onClick={() => navigate('/ekyc')}
+                                        className="bg-gold text-mahogany-dark px-6 py-2 text-xs font-bold uppercase tracking-widest hover:bg-gold-muted transition-colors"
+                                     >
                                          Khởi động quy trình Thẩm định
                                      </button>
                                 )}
