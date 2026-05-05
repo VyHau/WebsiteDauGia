@@ -1,6 +1,8 @@
+import uuid
+
 from sqlalchemy.orm import Session
 from app.models.financial import Wallet, WalletTransaction
-from app.models.enums import TransactionType, WalletType
+from app.models.enums import TransactionStatus, TransactionType, WalletType
 from decimal import Decimal
 from datetime import datetime
 from fastapi import HTTPException
@@ -165,3 +167,58 @@ def disburse_escrow(db: Session, seller_id: str, platform_fee: Decimal, seller_r
         return True
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi vận hành hợp đồng giải ngân Escrow: {str(e)}")
+
+def create_pending_deposit(db: Session, user_id: str, amount: Decimal, provider: str) -> WalletTransaction:
+    """Tạo giao dịch nạp tiền ở trạng thái PENDING trước khi gọi cổng thanh toán"""
+    wallet = db.query(Wallet).filter(
+        Wallet.user_id == user_id, 
+        Wallet.wallet_type == WalletType.USER_WALLET
+    ).first()
+    
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Không tìm thấy ví người dùng")
+        
+    # Tạo mã tham chiếu duy nhất (Ví dụ: DEP_VNPAY_abc123)
+    ref_id = f"DEP_{provider.upper()}_{uuid.uuid4().hex[:8]}"
+    
+    transaction = WalletTransaction(
+        destination_wallet_id=wallet.id, # Nạp vào ví nên source_wallet_id = None
+        transaction_type=TransactionType.DEPOSIT,
+        amount=amount,
+        reference_id=ref_id,
+        status=TransactionStatus.PENDING,
+        transaction_time=datetime.utcnow()
+    )
+    db.add(transaction)
+    db.flush()
+    return transaction
+
+def complete_deposit(db: Session, reference_id: str, is_success: bool):
+    """Hàm xử lý Webhook/IPN để cộng tiền vào ví khi có phản hồi từ VNPay/MoMo"""
+    # Khóa dòng giao dịch để tránh xử lý trùng lặp (Double-spending)
+    transaction = db.query(WalletTransaction).filter(
+        WalletTransaction.reference_id == reference_id
+    ).with_for_update().first()
+    
+    if not transaction:
+        raise HTTPException(status_code=404, detail="Không tìm thấy giao dịch nạp tiền")
+        
+    if transaction.status != TransactionStatus.PENDING:
+        # Nếu đã xử lý rồi thì bỏ qua (Idempotency)
+        return transaction
+        
+    wallet = db.query(Wallet).filter(
+        Wallet.id == transaction.destination_wallet_id
+    ).with_for_update().first()
+    
+    try:
+        if is_success:
+            transaction.status = TransactionStatus.SUCCESS
+            wallet.available_balance += transaction.amount
+        else:
+            transaction.status = TransactionStatus.FAILED
+            
+        db.flush()
+        return transaction
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lỗi cộng tiền nạp: {str(e)}")

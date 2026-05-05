@@ -5,6 +5,7 @@ from app.api.auth import router as auth_router
 from app.api.ekyc import router as ekyc_router
 from app.api.auctions import router as auctions_router
 from app.api.orders import router as orders_router
+from app.api.wallet import router as wallet_router
 from app.services.auction_closer import start_scheduler
 from contextlib import asynccontextmanager
 
@@ -32,6 +33,7 @@ app.include_router(auth_router)
 app.include_router(ekyc_router)
 app.include_router(auctions_router)
 app.include_router(orders_router)
+app.include_router(wallet_router)
 
 @app.get("/")
 def read_root():

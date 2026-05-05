@@ -24,6 +24,8 @@ export default function Checkout() {
     // Trạng thái popup
     const [showSuccessPopup, setShowSuccessPopup] = useState(false);
     const [showInsufficientPopup, setShowInsufficientPopup] = useState(false);
+    const [showPinModal, setShowPinModal] = useState(false);
+    const [pinCode, setPinCode] = useState('');
 
     useEffect(() => {
         setLoading(true);
@@ -42,9 +44,17 @@ export default function Checkout() {
             });
     }, [invoice_id]);
 
-    const handlePayment = async () => {
+    const handlePaymentClick = () => {
         if (!shippingAddress.trim()) {
             alert('Vui lòng nhập địa chỉ giao hàng.');
+            return;
+        }
+        setShowPinModal(true);
+    };
+
+    const submitPayment = async () => {
+        if (pinCode.length !== 6) {
+            alert('Vui lòng nhập đủ 6 chữ số PIN.');
             return;
         }
         setPaying(true);
@@ -52,8 +62,10 @@ export default function Checkout() {
             const fullAddress = `${shippingName} — ${shippingPhone}\n${shippingAddress}`;
             await client.post(`/invoices/${invoice_id}/checkout`, {
                 dia_chi_giao_hang: fullAddress,
-                ghi_chu: ''
+                ghi_chu: '',
+                pin_code: pinCode
             });
+            setShowPinModal(false);
             setShowSuccessPopup(true);
         } catch (e) {
             const detail = e.response?.data?.detail || '';
@@ -330,7 +342,7 @@ export default function Checkout() {
                         </div>
 
                         <button
-                            onClick={handlePayment}
+                            onClick={handlePaymentClick}
                             disabled={paying}
                             className={`w-full flex items-center justify-center gap-2 text-white py-4 text-xs font-bold uppercase tracking-widest transition-colors mb-4 ${
                                 paying ? 'bg-muted cursor-wait' : 'bg-mahogany hover:bg-mahogany-dark'
@@ -348,6 +360,51 @@ export default function Checkout() {
                     </div>
                 </div>
             </div>
+
+            {/* Modal Nhập PIN */}
+            {showPinModal && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white max-w-sm w-full p-8 shadow-2xl border border-borderline">
+                        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-gray-200">
+                            <Lock className="w-8 h-8 text-charcoal" />
+                        </div>
+                        <h3 className="text-2xl font-serif text-charcoal mb-2 italic text-center">Xác thực giao dịch</h3>
+                        <p className="text-sm text-muted mb-6 text-center">Vui lòng nhập mã PIN bảo mật 6 số của bạn để tiến hành trừ tiền từ ví.</p>
+                        
+                        <div className="mb-6">
+                            <input 
+                                type="password" 
+                                placeholder="••••••" 
+                                className="input-luxury w-full bg-[#F9F8F6] text-center tracking-[0.5em] text-2xl font-bold"
+                                value={pinCode}
+                                onChange={(e) => setPinCode(e.target.value)}
+                                maxLength={6}
+                                autoFocus
+                            />
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button 
+                                onClick={() => {
+                                    setShowPinModal(false);
+                                    setPinCode('');
+                                }} 
+                                disabled={paying}
+                                className="flex-1 border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50"
+                            >
+                                Hủy
+                            </button>
+                            <button 
+                                onClick={submitPayment} 
+                                disabled={paying || pinCode.length !== 6} 
+                                className="flex-1 bg-mahogany text-white py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-mahogany-dark transition-colors disabled:opacity-50"
+                            >
+                                {paying ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Xác nhận'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

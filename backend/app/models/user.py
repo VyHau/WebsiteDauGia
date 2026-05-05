@@ -55,7 +55,7 @@ class User(Base):
     phone_number = Column(String(15), nullable=False)
     email = Column(String(100), nullable=False, unique=True, index=True)
     identity_card = Column(String(12), unique=True, nullable=True, index=True)
-    gender = Column(Boolean)
+    gender = Column(Boolean, nullable=True)
     reputation_score = Column(Integer, default=100)
     verification_status = Column(Enum(UserVerificationStatus), default=UserVerificationStatus.UNVERIFIED)
     identity_front_image = Column(String(255), nullable=True)

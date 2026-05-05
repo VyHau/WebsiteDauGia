@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import client from '../api/client';
-import { LogOut, ShieldCheck, User as UserIcon, Award, Wallet as WalletIcon } from 'lucide-react';
+import { LogOut, ShieldCheck, User as UserIcon, Award, Wallet as WalletIcon, Lock, Loader } from 'lucide-react';
+import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
+import { auth } from '../lib/firebase';
 
 export default function Profile() {
     const navigate = useNavigate();
+    const location = useLocation();
     const [profile, setProfile] = useState(null);
     const [purchases, setPurchases] = useState([]);
     const [sales, setSales] = useState([]);
@@ -12,6 +15,28 @@ export default function Profile() {
     const [shippingInfo, setShippingInfo] = useState({ carrier_name: '', tracking_number: '', estimated_delivery: '' });
     const [showReviewModal, setShowReviewModal] = useState(null); 
     const [reviewInfo, setReviewInfo] = useState({ rating: 5, comment: '' });
+    const [showDepositModal, setShowDepositModal] = useState(false);
+    const [depositAmount, setDepositAmount] = useState(50000);
+    const [showSuccessPopup, setShowSuccessPopup] = useState(false);
+    
+    // States for PIN Setup
+    const [showPinModal, setShowPinModal] = useState(false);
+    const [pinStep, setPinStep] = useState(1); // 1: Nhập SĐT, 2: Nhập OTP, 3: Đặt PIN
+    const [phoneNumber, setPhoneNumber] = useState('');
+    const [otp, setOtp] = useState('');
+    const [newPin, setNewPin] = useState('');
+    const [confirmationResult, setConfirmationResult] = useState(null);
+    const [countdown, setCountdown] = useState(0);
+    const [pinLoading, setPinLoading] = useState(false);
+
+    useEffect(() => {
+        const queryParams = new URLSearchParams(location.search);
+        if (queryParams.get('payment_success') === 'true') {
+            setShowSuccessPopup(true);
+            // Clean up the URL
+            navigate('/profile', { replace: true });
+        }
+    }, [location, navigate]);
 
     useEffect(() => {
         client.get('/auth/me')
@@ -71,12 +96,252 @@ export default function Profile() {
         navigate('/login');
     };
 
+    const handleDeposit = async (provider) => {
+        if (!depositAmount || depositAmount < 10000) {
+            alert("Vui lòng nhập số tiền hợp lệ (tối thiểu 10.000đ)");
+            return;
+        }
+        try {
+            const res = await client.post(`/wallets/deposit/request?amount=${depositAmount}&provider=${provider}`);
+            if (res.data.payment_url) {
+                window.location.href = res.data.payment_url;
+            }
+        } catch (error) {
+            alert(error.response?.data?.detail || "Lỗi tạo yêu cầu nạp tiền");
+        }
+    };
+
+    useEffect(() => {
+        let timer;
+        if (countdown > 0) {
+            timer = setTimeout(() => setCountdown(countdown - 1), 1000);
+        }
+        return () => clearTimeout(timer);
+    }, [countdown]);
+
+    const setupRecaptcha = () => {
+        if (!window.recaptchaVerifier) {
+            window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+                'size': 'invisible',
+            });
+        }
+    };
+
+    const handleSendOTP = async () => {
+        if (!phoneNumber) {
+            alert('Vui lòng nhập số điện thoại');
+            return;
+        }
+        setPinLoading(true);
+        try {
+            setupRecaptcha();
+            const formattedPhone = phoneNumber.startsWith('0') ? '+84' + phoneNumber.slice(1) : phoneNumber;
+            const appVerifier = window.recaptchaVerifier;
+            const confirmation = await signInWithPhoneNumber(auth, formattedPhone, appVerifier);
+            setConfirmationResult(confirmation);
+            setPinStep(2);
+            setCountdown(60);
+        } catch (error) {
+            console.error(error);
+            alert('Lỗi gửi OTP: ' + error.message);
+        } finally {
+            setPinLoading(false);
+        }
+    };
+
+    const handleVerifyOTP = async () => {
+        if (!otp) {
+            alert('Vui lòng nhập mã OTP');
+            return;
+        }
+        setPinLoading(true);
+        try {
+            await confirmationResult.confirm(otp);
+            setPinStep(3);
+        } catch (error) {
+            console.error(error);
+            alert('Mã OTP không đúng hoặc đã hết hạn.');
+        } finally {
+            setPinLoading(false);
+        }
+    };
+
+    const handleSetupPIN = async () => {
+        if (newPin.length !== 6) {
+            alert('Mã PIN phải gồm đúng 6 chữ số.');
+            return;
+        }
+        setPinLoading(true);
+        try {
+            const idToken = await auth.currentUser.getIdToken();
+            await client.post('/wallets/pin/setup', {
+                firebase_id_token: idToken,
+                new_pin: newPin
+            });
+            alert('Thiết lập mã PIN thành công!');
+            if (profile && profile.wallet) {
+                setProfile({...profile, wallet: {...profile.wallet, has_pin: true}});
+            }
+            closePinModal();
+        } catch (error) {
+            alert(error.response?.data?.detail || 'Lỗi thiết lập mã PIN');
+        } finally {
+            setPinLoading(false);
+        }
+    };
+
+    const closePinModal = () => {
+        setShowPinModal(false);
+        setPinStep(1);
+        setOtp('');
+        setNewPin('');
+        setPhoneNumber('');
+        if (window.recaptchaVerifier) {
+            window.recaptchaVerifier.clear();
+            window.recaptchaVerifier = null;
+        }
+    };
+
     if(!profile) return <div className="p-20 text-center uppercase tracking-widest text-muted">Đang tải hồ sơ...</div>;
 
     return (
         <div className="max-w-7xl mx-auto px-6 py-12 relative">
             <h1 className="text-4xl text-serif mb-12 text-charcoal">Hồ Sơ Sưu Tầm</h1>
             
+            {showSuccessPopup && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white max-w-sm w-full p-8 shadow-2xl border border-borderline text-center">
+                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-green-200">
+                            <ShieldCheck className="w-8 h-8 text-green-600" />
+                        </div>
+                        <h3 className="text-2xl font-serif text-charcoal mb-2 italic">Thành Công!</h3>
+                        <p className="text-sm text-muted mb-6">Bạn đã nạp thêm ngân lượng thành công.</p>
+                        <button onClick={() => setShowSuccessPopup(false)} className="w-full bg-gold text-mahogany-dark py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gold-muted transition-colors">
+                            Hoàn tất
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {showDepositModal && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline">
+                        <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 italic">Nạp Thêm Ngân Lượng</h3>
+                        <div className="space-y-6">
+                            <div>
+                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Số tiền cần nạp (VNĐ)</label>
+                                <input 
+                                    type="number" 
+                                    min="10000"
+                                    step="10000"
+                                    placeholder="Ví dụ: 100000" 
+                                    className="input-luxury w-full bg-[#F9F8F6]"
+                                    value={depositAmount}
+                                    onChange={(e) => setDepositAmount(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-4 font-bold text-center">Chọn phương thức thanh toán</label>
+                                <div className="flex gap-4">
+                                    <button onClick={() => handleDeposit('vnpay')} className="flex-1 border border-borderline py-3 flex flex-col items-center justify-center gap-2 hover:bg-gray-50 transition-colors">
+                                        <span className="font-bold text-blue-800 text-sm">VNPay</span>
+                                    </button>
+                                    <button onClick={() => handleDeposit('momo')} className="flex-1 border border-borderline py-3 flex flex-col items-center justify-center gap-2 hover:bg-gray-50 transition-colors">
+                                        <span className="font-bold text-pink-600 text-sm">MoMo</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="pt-4 border-t border-borderline">
+                                <button onClick={() => setShowDepositModal(false)} className="w-full border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50">Hủy</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showPinModal && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline">
+                        <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 italic">Cài đặt Mã PIN Bảo mật</h3>
+                        
+                        <div id="recaptcha-container" className="mb-4"></div>
+
+                        {pinStep === 1 && (
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Số điện thoại xác thực</label>
+                                    <input 
+                                        type="tel" 
+                                        placeholder="Ví dụ: 0901234567" 
+                                        className="input-luxury w-full bg-[#F9F8F6]"
+                                        value={phoneNumber}
+                                        onChange={(e) => setPhoneNumber(e.target.value)}
+                                    />
+                                    <p className="text-[9px] text-muted mt-2 italic">Mã OTP sẽ được gửi qua SMS đến số điện thoại này.</p>
+                                </div>
+                                <div className="flex gap-4 pt-4 border-t border-borderline">
+                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50">Hủy</button>
+                                    <button onClick={handleSendOTP} disabled={pinLoading} className="flex-1 bg-gold text-mahogany-dark py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gold-muted transition-colors disabled:opacity-50">
+                                        {pinLoading ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Gửi mã OTP'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {pinStep === 2 && (
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Nhập mã OTP</label>
+                                    <input 
+                                        type="text" 
+                                        placeholder="6 chữ số" 
+                                        className="input-luxury w-full bg-[#F9F8F6] text-center tracking-[0.5em] text-lg font-bold"
+                                        value={otp}
+                                        onChange={(e) => setOtp(e.target.value)}
+                                        maxLength={6}
+                                    />
+                                    <div className="text-center mt-4">
+                                        {countdown > 0 ? (
+                                            <span className="text-[10px] text-muted">Gửi lại sau {countdown}s</span>
+                                        ) : (
+                                            <button onClick={handleSendOTP} disabled={pinLoading} className="text-[10px] text-gold font-bold uppercase tracking-widest hover:underline">Gửi lại mã OTP</button>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="flex gap-4 pt-4 border-t border-borderline">
+                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50">Hủy</button>
+                                    <button onClick={handleVerifyOTP} disabled={pinLoading} className="flex-1 bg-gold text-mahogany-dark py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gold-muted transition-colors disabled:opacity-50">
+                                        {pinLoading ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Xác thực OTP'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {pinStep === 3 && (
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Mã PIN Mới (6 chữ số)</label>
+                                    <input 
+                                        type="password" 
+                                        placeholder="••••••" 
+                                        className="input-luxury w-full bg-[#F9F8F6] text-center tracking-[0.5em] text-2xl"
+                                        value={newPin}
+                                        onChange={(e) => setNewPin(e.target.value)}
+                                        maxLength={6}
+                                    />
+                                </div>
+                                <div className="flex gap-4 pt-4 border-t border-borderline">
+                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50">Hủy</button>
+                                    <button onClick={handleSetupPIN} disabled={pinLoading} className="flex-1 bg-mahogany text-white py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-mahogany-dark transition-colors disabled:opacity-50">
+                                        {pinLoading ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Lưu mã PIN'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {showShippingModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
                     <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline">
@@ -185,7 +450,23 @@ export default function Profile() {
                                    <span className="font-bold text-mahogany">{(profile.wallet?.frozen_balance || 0).toLocaleString('vi-VN')} đ</span>
                                </div>
                            </div>
-                           <button className="w-full btn-outline text-[10px] py-3">Nạp thêm tiền</button>
+                           <button onClick={() => setShowDepositModal(true)} className="w-full btn-outline text-[10px] py-3 mb-3">Nạp thêm tiền</button>
+                           {profile.wallet?.has_pin ? (
+                               <>
+                                   <div className="flex items-center justify-between text-sm border-b border-borderline pb-2 mb-4">
+                                       <span className="text-muted flex items-center gap-2"><Lock className="w-4 h-4"/> Bảo mật PIN</span>
+                                       <span className="font-bold text-green-600 uppercase tracking-widest text-[9px]">Đã thiết lập</span>
+                                   </div>
+                                   <div className="flex gap-2">
+                                       <button onClick={() => setShowPinModal(true)} className="flex-1 bg-charcoal text-white text-[9px] uppercase tracking-widest font-bold py-2 hover:bg-gray-800 transition-colors">Đổi mã PIN</button>
+                                       <button onClick={() => setShowPinModal(true)} className="flex-1 border border-borderline text-[9px] uppercase tracking-widest font-bold text-muted hover:bg-gray-50 transition-colors">Quên mã PIN</button>
+                                   </div>
+                               </>
+                           ) : (
+                               <button onClick={() => setShowPinModal(true)} className="w-full flex items-center justify-center gap-2 border border-borderline text-[10px] py-3 uppercase tracking-widest font-bold hover:bg-gray-50 transition-colors">
+                                   <Lock className="w-3 h-3" /> Cài đặt mã PIN
+                               </button>
+                           )}
                       </div>
                  </div>
 
