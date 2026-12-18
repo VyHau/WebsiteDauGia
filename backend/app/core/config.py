@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     
     ESCROW_SYSTEM_ID: str = ""
     ADMIN_SYSTEM_ID: str = ""
+    ADMIN_BOOTSTRAP_USERNAME: Optional[str] = None
+    ADMIN_BOOTSTRAP_PASSWORD: Optional[str] = None
+    ADMIN_BOOTSTRAP_EMAIL: Optional[str] = None
+    ADMIN_BOOTSTRAP_PHONE: Optional[str] = None
     
     
     FRONTEND_URL: str = "http://localhost:5173"

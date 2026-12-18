@@ -7,7 +7,7 @@ from app.models.financial import Wallet
 from app.models.enums import UserVerificationStatus, WalletType
 from app.core.security import get_password_hash, verify_password, create_access_token
 from fastapi.security import OAuth2PasswordRequestForm
-from datetime import date
+from datetime import date, datetime
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -37,7 +37,8 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
             phone_number=user_data.phone_number,
             email=user_data.email,
             reputation_score=100,
-            verification_status=UserVerificationStatus.UNVERIFIED
+            verification_status=UserVerificationStatus.UNVERIFIED,
+            created_at=datetime.utcnow()
         )
         db.add(new_user)
         db.flush() # Lấy user.id

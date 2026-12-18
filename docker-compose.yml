@@ -64,6 +64,11 @@ services:
       - IMGBB_API_KEY=${IMGBB_API_KEY}
       - ESCROW_SYSTEM_ID=${ESCROW_SYSTEM_ID}
       - ADMIN_SYSTEM_ID=${ADMIN_SYSTEM_ID}
+      - JWT_SECRET_KEY
+      - ADMIN_BOOTSTRAP_USERNAME
+      - ADMIN_BOOTSTRAP_PASSWORD
+      - ADMIN_BOOTSTRAP_EMAIL
+      - ADMIN_BOOTSTRAP_PHONE
       - TZ=Asia/Ho_Chi_Minh
     volumes:
       - ./backend:/app
