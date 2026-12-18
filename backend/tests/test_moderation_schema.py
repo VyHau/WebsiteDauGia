@@ -76,6 +76,7 @@ class GeminiProviderMockTests(unittest.TestCase):
         self.assertEqual(parsed.decision, "APPROVE")
         self.assertEqual(models.kwargs["model"], gemini_service.settings.GEMINI_MODEL)
         self.assertIsNotNone(models.kwargs["config"].response_schema)
+        self.assertNotIn("additionalProperties", str(models.kwargs["config"].response_schema))
         self.assertEqual(len(models.kwargs["contents"]), 2)
 
     def test_image_normalization_discards_original_format_and_metadata(self):

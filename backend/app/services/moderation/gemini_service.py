@@ -23,6 +23,19 @@ def normalize_image(data: bytes) -> Tuple[bytes, str]:
         return output.getvalue(), "image/jpeg"
 
 
+def _strip_additional_properties(schema):
+    """Gemini response_schema does not accept JSON Schema additionalProperties."""
+    if isinstance(schema, dict):
+        return {
+            key: _strip_additional_properties(val)
+            for key, val in schema.items()
+            if key != "additionalProperties"
+        }
+    if isinstance(schema, list):
+        return [_strip_additional_properties(item) for item in schema]
+    return schema
+
+
 def moderate_item(name: str, description: str, category: str, images: List[bytes], timeout_seconds: int = None):
     if not settings.GEMINI_API_KEY:
         raise RuntimeError("Gemini API chưa được cấu hình")
@@ -33,13 +46,14 @@ def moderate_item(name: str, description: str, category: str, images: List[bytes
               "Chính sách: cấm nội dung phản cảm, thù ghét, tình dục, bạo lực không phù hợp, spam, quảng cáo lạc đề, lừa đảo, mặt hàng bị cấm; yêu cầu mô tả đủ và ảnh liên quan, phù hợp, nhận diện được. Không thẩm định tính thật, giá, nguồn gốc, quyền sở hữu.")
     contents = [prompt]
     contents.extend(types.Part.from_bytes(data=img, mime_type="image/jpeg") for img in images)
+    response_schema = _strip_additional_properties(GeminiModerationResult.model_json_schema())
     response = client.models.generate_content(
         model=settings.GEMINI_MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
             response_mime_type="application/json",
-            response_schema=GeminiModerationResult,
+            response_schema=response_schema,
             temperature=0,
         ),
     )
