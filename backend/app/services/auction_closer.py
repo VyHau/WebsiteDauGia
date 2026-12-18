@@ -1,317 +1,206 @@
+import logging
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
-from app.models.base import desc
-from app.core.database import SessionLocal
-from app.models.auction import Auction, Bid
-from app.models.enums import AuctionStatus, RecordStatus, ProductStatus, TransactionType, WalletType
-from app.models.order import AuctionRecord
-from app.models.financial import Wallet, WalletTransaction
-from app.models.user import ReputationHistory
-from app.services.wallet_service import release_deposit
-from app.core.redis import get_redis_client
+from fastapi import HTTPException
+
+from app.core.database import SessionLocal, get_mongo_db
 from app.core.websocket import manager
-from datetime import datetime, timedelta, date
-import logging
-import asyncio
+from app.models.auction import Auction, Bid
+from app.models.enums import AuctionStatus, RecordStatus, ProductStatus
+from app.models.order import AuctionRecord
+from app.models.product import Product
+from app.models.user import ReputationHistory, User
+from app.services.auction_settlement import claim_auction, forfeit_deposit
+from app.services.notification_service import send_notification
+from app.services.wallet_service import release_deposit
 
 logger = logging.getLogger(__name__)
-redis_client = get_redis_client()
+
+
+def ranked_bids(db, auction_id):
+    bids = db.query(Bid).filter(Bid.auction_id == auction_id).order_by(
+        Bid.bid_amount.desc(), Bid.bid_time.asc(), Bid.id.asc()
+    ).all()
+    best = {}
+    for bid in bids:
+        best.setdefault(bid.user_id, bid)
+    return list(best.values())
+
+
+def _new_invoice(auction, bid, rank, now):
+    return AuctionRecord(
+        auction_id=auction.id, user_id=bid.user_id, winning_price=bid.bid_amount,
+        name=f"Biên bản trúng thầu (hạng {rank})",
+        content="Xác nhận quyền mua theo giá đã đặt của người trúng thầu.",
+        created_at=now.date(), expiry_time=now + timedelta(hours=24),
+        status=RecordStatus.PENDING, winning_rank=rank,
+    )
+
+
+def _notify_winner(db, record):
+    send_notification(
+        db, record.user_id, "Bạn đã trúng thầu!" if record.winning_rank == 1 else "Bạn được chuyển quyền mua",
+        f"Vui lòng thanh toán {record.winning_price:,} VNĐ trong 24 giờ.",
+        "auction_won", record.id,
+    )
+
+
+def _mark_failed(db, auction):
+    auction.status = AuctionStatus.FAILED
+    product = db.query(Product).filter(Product.id == auction.product_id).first()
+    if product:
+        product.status = ProductStatus.AVAILABLE
+
+
+def _notify_failure(db, auction):
+    send_notification(db, auction.user_id, "Phiên đấu giá thất bại",
+                      "Phiên kết thúc mà không có người mua. Bạn có thể đăng lại vật phẩm.",
+                      "auction_failed", auction.id)
+
 
 def process_ended_auctions():
-    """Hàm lõi quét và chốt tất cả phiên đấu giá đã quá hạn thời gian"""
-    db = SessionLocal()
-    try:
-        now = datetime.now()
-        # Tìm tất cả phiên đến hạn chót nhưng chưa được đóng
-        ended_auctions = db.query(Auction).filter(
-            Auction.status == AuctionStatus.ACTIVE,
-            Auction.end_time <= now
-        ).all()
-
-        for auction in ended_auctions:
-            try:
-                # Tìm tất cả Bids của phiên này, sắp xếp từ Cao Nhất xuống Thấp nhất
-                top_bids = db.query(Bid).filter(Bid.auction_id == auction.id)\
-                    .order_by(desc(Bid.bid_amount), Bid.bid_time).all()
-                
-                if not top_bids:
-                    # Rớt thầu (Không có ai trả giá)
-                    auction.status = AuctionStatus.FAILED
-                    # Trả lại trạng thái sản phẩm để có thể đăng lại
-                    if auction.product:
-                        auction.product.status = ProductStatus.AVAILABLE
-
-                    from app.services.notification_service import send_notification
-                    send_notification(
-                        db,
-                        user_id=str(auction.user_id),
-                        title="Phiên đấu giá thất bại",
-                        message=f"Phiên đấu giá '{auction.product.name}' đã kết thúc mà không có người tham gia trả giá. Bạn có thể đăng lại để tìm kiếm người mua mới.",
-                        notification_type="auction_failed",
-                        reference_id=str(auction.id)
-                    )
-                    logger.info(f"Đóng kết thúc Phiên {auction.id}: RỚT THẦU (Không có Bids)")
-                else:
+    now = datetime.now()
+    for doc in get_mongo_db().auctions.find({"status": "ACTIVE", "end_time": {"$lte": now},
+                                            "processing_token": None}):
+        db = SessionLocal()
+        auction = Auction(doc)
+        db.track(auction)
+        try:
+            with claim_auction(auction):
+                bids = ranked_bids(db, auction.id)
+                if bids:
                     auction.status = AuctionStatus.ENDED
-                    
-                    top_users_seen = set()
-                    unique_top_bids = []
-                    # Lọc ra danh sách User Unique (Mỗi người lấy giá cao nhất của họ đưa ra)
-                    for b in top_bids:
-                        if b.user_id not in top_users_seen:
-                            unique_top_bids.append(b)
-                            top_users_seen.add(b.user_id)
-                            
-                    logger.info(f"Đóng Phiên {auction.id}: CÓ NGƯỜI TRÚNG THẦU. Top: {len(unique_top_bids)} người")
-                            
-                    # Sinh BIÊN BẢN TRÚNG THẦU (Dành cho duy nhất Top 1)
-                    if len(unique_top_bids) > 0:
-                        top_1 = unique_top_bids[0]
-                        record = AuctionRecord(
-                            auction_id=auction.id,
-                            user_id=top_1.user_id,
-                            name=f"Biên bản trúng thầu cho phiên",
-                            content="Đây là văn bản xác nhận quyền trúng thầu điện tử.",
-                            created_at=date.today(),
-                            expiry_time=now + timedelta(hours=24), # Họ có 24h để thanh toán
-                            winning_rank=1
-                        )
-                        db.add(record)
-                        db.flush() # Bắt ID vĩnh viễn
-                        
-                    # HOÀN CỌC CHO NGƯỜI THUA (Từ hạng 4 trở xuống) 
-                    # Những người Top 1, 2, 3 tiếp tục bị giam cọc chờ trường hợp Top 1 bùng kèo
-                    top_3_user_ids = {str(b.user_id) for b in unique_top_bids[:3]}
-                    
-                    depositors_key = f"auction:{auction.id}:depositors"
-                    if redis_client.exists(depositors_key):
-                        all_depositors = redis_client.smembers(depositors_key)
-                        
-                        for depositor_id in all_depositors:
-                            if depositor_id not in top_3_user_ids:
-                                try:
-                                    release_deposit(db, user_id=depositor_id, amount=auction.deposit_amount, reference_id=str(auction.id))
-                                    logger.info(f"Tự động HOÀN CỌC cho User thua hạng thấp {depositor_id} của Phiên {auction.id}")
-                                except Exception as e:
-                                    logger.error(f"Failed to release deposit for {depositor_id}: {e}")
-                        
-                        # Xoá Set Redis của phiên này
-                        redis_client.delete(depositors_key)
-                    
-                    # Chốt đơn và Bắn Thông Báo
-                    if len(unique_top_bids) > 0:
-                        top_1_winner_id = str(unique_top_bids[0].user_id)
-                        
-                        # Ghi vào Database để đọc lại sau
-                        from app.services.notification_service import send_notification
-                        send_notification(
-                            db,
-                            user_id=top_1_winner_id,
-                            title="Bạn đã trúng thầu!",
-                            message=f"Chúc mừng bạn là người trả giá cao nhất cho phiên {auction.id}. Vui lòng thanh toán biên bản ngay bây giờ.",
-                            notification_type="auction_won",
-                            reference_id=str(record.id)
-                        )
-                        
-                        try:
-                            # Tương tác với async func từ trong sync func
-                            loop = asyncio.get_event_loop()
-                            if loop.is_running():
-                                loop.create_task(manager.broadcast_bid(str(auction.id), {
-                                    "type": "auction_ended",
-                                    "winner_id": top_1_winner_id,
-                                    "message": f"KẾT THÚC! Chúc mừng tân chủ nhân đã trúng thầu."
-                                }))
-                        except Exception:
-                            pass
-
-                # Commit cục bộ cho riêng phiên này
+                    record = _new_invoice(auction, bids[0], 1, now)
+                    db.add(record)
+                else:
+                    _mark_failed(db, auction)
                 db.commit()
-                
-            except Exception as e:
-                db.rollback()
-                logger.error(f"Lỗi hệ thống khi cố gắng đóng Phiên {auction.id}: {str(e)}")
-            
-    finally:
-        # Bắt buộc đóng SQL Connection khi Thread dừng
-        db.close()
+            if bids:
+                # The bid list remains authoritative even after a Redis restart.
+                for bid in bids[3:]:
+                    try:
+                        release_deposit(db, bid.user_id, auction.deposit_amount, auction.id)
+                    except HTTPException as exc:
+                        logger.error("Không thể hoàn cọc phiên %s: %s", auction.id, exc.detail)
+                _notify_winner(db, record)
+            else:
+                _notify_failure(db, auction)
+            manager.publish(auction.id, {"type": "auction_ended", "winner_id": bids[0].user_id if bids else None})
+        except HTTPException as exc:
+            logger.warning("Không thể chốt phiên %s: %s", auction.id, exc.detail)
+        except Exception:
+            logger.exception("Lỗi khi chốt phiên %s", auction.id)
+        finally:
+            db.close()
+
+
+def _expire_invoice(db, record, now):
+    mongo = get_mongo_db()
+    auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
+    if not auction or auction.status != AuctionStatus.ENDED:
+        return
+    bids = ranked_bids(db, auction.id)
+    rank = record.winning_rank
+    if not rank or not 1 <= rank <= min(3, len(bids)) or bids[rank - 1].user_id != record.user_id:
+        logger.error("Cần đối soát thứ hạng biên bản %s", record.id)
+        return
+    if mongo.orders.find_one({"auction_record_id": record.id}, {"_id": 1}):
+        return
+    token = uuid4().hex
+    claim = mongo.auction_records.update_one(
+        {"_id": record.id, "status": "PENDING", "expiry_time": {"$lte": now}, "processing_token": None},
+        {"$set": {"processing_token": token}},
+    )
+    if not claim.modified_count:
+        return
+    try:
+        forfeit_deposit(db, auction, record)
+    except HTTPException as exc:
+        mongo.auction_records.update_one({"_id": record.id, "processing_token": token},
+                                        {"$unset": {"processing_token": ""}})
+        logger.error("Cần đối soát biên bản %s: %s", record.id, exc.detail)
+        return
+
+    record.status = RecordStatus.FAILED
+    buyer = db.query(User).filter(User.id == record.user_id).first()
+    if buyer:
+        deduction = min(20, buyer.reputation_score)
+        buyer.reputation_score -= deduction
+        db.add(ReputationHistory(user_id=buyer.id, score_change=-deduction,
+                                 reason=f"Quá hạn thanh toán biên bản {record.id}", created_at=now.date()))
+    next_record = None
+    if rank < min(3, len(bids)):
+        next_record = _new_invoice(auction, bids[rank], rank + 1, now)
+        db.add(next_record)
+    else:
+        _mark_failed(db, auction)
+    db.commit()
+    if next_record:
+        _notify_winner(db, next_record)
+    else:
+        _notify_failure(db, auction)
+
 
 def process_expired_invoices():
-    """Hàm quét các biên bản trúng thầu đã quá hạn thanh toán để xử lý bùng hàng"""
-    db = SessionLocal()
-    try:
-        now = datetime.now()
-        # Tìm các Biên bản (Invoice) đã quá thời hạn cho phép và chưa thanh toán
-        expired_records = db.query(AuctionRecord).filter(
-            AuctionRecord.status == RecordStatus.PENDING,
-            AuctionRecord.expiry_time <= now
-        ).all()
-        
-        for record in expired_records:
-            try:
-                auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
-                if not auction:
-                    continue
-                
-                # Cập nhật huỷ biên bản
-                record.status = RecordStatus.FAILED
-                
-                # Khởi động bồi thường
-                penalty_amount = auction.deposit_amount
-                buyer_id = str(record.user_id)
-                seller_id = str(auction.user_id)
-                
-                buyer_wallet = db.query(Wallet).filter(Wallet.user_id == buyer_id, Wallet.wallet_type == WalletType.USER_WALLET).with_for_update().first()
-                seller_wallet = db.query(Wallet).filter(Wallet.user_id == seller_id, Wallet.wallet_type == WalletType.USER_WALLET).with_for_update().first()
-                
-                if buyer_wallet and buyer_wallet.frozen_balance >= penalty_amount:
-                     # 1. Giải phỏng tiền đóng băng quay về tài khoản
-                     buyer_wallet.frozen_balance -= penalty_amount
-                     buyer_wallet.available_balance += penalty_amount
-                     db.add(WalletTransaction(
-                         source_wallet_id=buyer_wallet.id, transaction_type=TransactionType.RELEASE,
-                         amount=penalty_amount, reference_id=f"timeout_rl_{record.id}", transaction_time=datetime.now()
-                     ))
-                     
-                     # 2. Phạt: Tịch thu tiền thẳng từ khả dụng
-                     buyer_wallet.available_balance -= penalty_amount
-                     db.add(WalletTransaction(
-                         source_wallet_id=buyer_wallet.id, transaction_type=TransactionType.PENALTY,
-                         amount=penalty_amount, reference_id=f"timeout_pl_{record.id}", transaction_time=datetime.now()
-                     ))
-                     
-                if seller_wallet:
-                     # Thưởng cho người bán
-                     seller_wallet.available_balance += penalty_amount
-                     db.add(WalletTransaction(
-                         destination_wallet_id=seller_wallet.id, transaction_type=TransactionType.TRANSFER,
-                         amount=penalty_amount, reference_id=f"timeout_cmp_{record.id}", transaction_time=datetime.now()
-                     ))
-                     
-                # Ghi sổ đen lịch sử VÀ cập nhật điểm trực tiếp trên bảng user
-                from app.models.user import User as UserModel
-                buyer_user = db.query(UserModel).filter(UserModel.id == buyer_id).first()
-                if buyer_user:
-                    buyer_user.reputation_score = max(0, (buyer_user.reputation_score or 100) - 20)
-                db.add(ReputationHistory(
-                    user_id=buyer_id, score_change=-20,
-                    reason="Vi phạm quy định: Không thanh toán biên bản trúng thầu đúng hạn",
-                    created_at=datetime.now().date()
-                ))
-                
-                # Thuật toán tìm người trúng Vớt hạng tiếp theo
-                top_bids = db.query(Bid).filter(Bid.auction_id == auction.id)\
-                    .order_by(desc(Bid.bid_amount), Bid.bid_time).all()
-                    
-                top_users_seen = set()
-                unique_top_bids = []
-                for b in top_bids:
-                    if b.user_id not in top_users_seen:
-                        unique_top_bids.append(b)
-                        top_users_seen.add(b.user_id)
-                
-                current_rank = record.winning_rank
-                next_rank = current_rank + 1
-                
-                # Check nếu chưa vượt quá Top 3
-                if next_rank <= 3 and len(unique_top_bids) >= next_rank:
-                    next_winner = unique_top_bids[next_rank - 1]
-                    new_record = AuctionRecord(
-                        auction_id=auction.id,
-                        user_id=next_winner.user_id,
-                        name=f"Biên bản trúng thầu (Hạng {next_rank})",
-                        content="Quyền mua được nhượng lại do người xếp trên không thanh toán hoặc bỏ cọc.",
-                        created_at=datetime.now().date(),
-                        expiry_time=now + timedelta(hours=24), # Họ cũng có 24h
-                        status=RecordStatus.PENDING,
-                        winning_rank=next_rank
-                    )
-                    db.add(new_record)
-                    logger.info(f"Đã sang tên Biên bản nhượng cho Hạng {next_rank}: {next_winner.user_id}")
-                    try:
-                        loop = asyncio.get_event_loop()
-                        if loop.is_running():
-                            loop.create_task(manager.broadcast_bid(str(next_winner.user_id), {
-                                "type": "new_invoice_fallback",
-                                "message": "Tin vui! Người trúng thầu phiên trước đã bỏ cọc, bạn vừa được đẩy lên trúng thầu!",
-                                "auction_id": str(auction.id)
-                            }))
-                    except Exception:
-                        pass
-                else:
-                    # Gãy thầu hoàn toàn (Hết danh sách dự phòng)
-                    auction.status = AuctionStatus.FAILED
-                    # Giải phóng sản phẩm
-                    if auction.product:
-                        auction.product.status = ProductStatus.AVAILABLE
-                    
-                    from app.services.notification_service import send_notification
-                    send_notification(
-                        db,
-                        user_id=str(auction.user_id),
-                        title="Phiên đấu giá thất bại",
-                        message=f"Phiên đấu giá '{auction.product.name}' đã kết thúc thất bại do người trúng thầu và các người dự phòng đều không hoàn tất thanh toán. Sản phẩm đã được trả về kho để bạn có thể đăng lại.",
-                        notification_type="auction_failed",
-                        reference_id=str(auction.id)
-                    )
-                    logger.info(f"Đã thất bại Phiên {auction.id} hoàn toàn, trả Product vào Kho.")
-                    
-                db.commit()
-            except Exception as e:
-                db.rollback()
-                logger.error(f"Lỗi rò quét bùng hàng Record {record.id}: {e}")
-                
-    finally:
-        db.close()
+    now = datetime.now()
+    # Do not infer consent to penalize historical invoices missing an explicit status.
+    for doc in get_mongo_db().auction_records.find({
+        "status": "PENDING", "expiry_time": {"$lte": now}, "processing_token": None,
+    }):
+        db = SessionLocal()
+        record = AuctionRecord(doc)
+        db.track(record)
+        try:
+            _expire_invoice(db, record, now)
+        except Exception:
+            logger.exception("Lỗi xử lý biên bản %s", record.id)
+        finally:
+            db.close()
+
 
 def process_pending_auctions():
-    """Hàm quét các phiên đấu giá đã đến thời gian bắt đầu (PENDING -> ACTIVE)"""
-    db = SessionLocal()
-    try:
-        now = datetime.now()
-        # Tìm các Phiên có thời gian bắt đầu lố qua hiện tại nhưng vẫn ở PENDING
-        pending_auctions = db.query(Auction).filter(
-            Auction.status == AuctionStatus.PENDING,
-            Auction.start_time <= now
-        ).all()
-        
-        for auction in pending_auctions:
-            moderation_status = getattr(auction, "moderation_status", None)
-            if getattr(auction, "moderation_schedule_confirmation", False):
+    """Open approved auctions without overwriting a concurrent cancellation or schedule change."""
+    from app.services.moderation.moderation_service import notify_admins
+
+    auctions = get_mongo_db().auctions
+    pending = {"status": "PENDING", "processing_token": None,
+               "moderation_schedule_confirmation": {"$ne": True}}
+    for doc in auctions.find({**pending, "start_time": {"$lte": datetime.now()}}):
+        db = SessionLocal()
+        try:
+            status = doc.get("moderation_status")
+            query = {**pending, "_id": doc["_id"], "start_time": doc["start_time"],
+                     "moderation_status": status, "moderated_at": doc.get("moderated_at")}
+            if status not in (None, "AUTO_APPROVED", "APPROVED"):
+                query["moderation_overdue_notified"] = {"$ne": True}
+                if auctions.update_one(query, {"$set": {"moderation_overdue_notified": True}}).modified_count:
+                    send_notification(db, doc["user_id"], "Phiên chưa được mở",
+                                      "Đã đến giờ bắt đầu nhưng phiên chưa được duyệt. Hãy liên hệ Admin để xác nhận lịch mới.",
+                                      "auction_moderation", doc["_id"])
+                    notify_admins(doc["_id"], "Phiên chưa duyệt đã đến giờ bắt đầu",
+                                  "Phiên đang chờ duyệt. Hãy liên hệ người bán để xác nhận lịch mới.")
                 continue
-            if moderation_status not in (None, "AUTO_APPROVED", "APPROVED"):
-                # Leave lifecycle untouched until an explicit moderation decision.
-                if not getattr(auction, "moderation_overdue_notified", False):
-                    from app.services.notification_service import send_notification
-                    from app.services.moderation.moderation_service import notify_admins
-                    send_notification(db, str(auction.user_id), "Phiên chưa được mở", "Phiên chưa được duyệt và đã đến giờ bắt đầu. Vui lòng liên hệ Admin để xác nhận lịch mới.", "auction_moderation", str(auction.id))
-                    notify_admins(str(auction.id), "Phiên chưa duyệt đã đến giờ bắt đầu", "Phiên vẫn bị giữ ở trạng thái chờ duyệt; liên hệ người bán để xác nhận lịch mới.")
-                    auction.moderation_overdue_notified = True
-                continue
-            if getattr(auction, "moderation_overdue_notified", False):
-                auction.moderation_schedule_confirmation = True
-                from app.services.notification_service import send_notification
-                send_notification(db, str(auction.user_id), "Xác nhận lịch đấu giá mới", "Phiên đã được duyệt nhưng giờ bắt đầu dự kiến đã qua. Hãy xác nhận lịch mới trong trang phiên đấu giá của bạn.", "auction_moderation", str(auction.id))
-                logger.info("Auction %s awaits seller schedule confirmation", auction.id)
-                continue
-            moderated_at = getattr(auction, "moderated_at", None)
-            start_time = auction.start_time
-            if moderated_at and start_time and moderated_at.replace(tzinfo=None) > start_time.replace(tzinfo=None):
-                auction.moderation_schedule_confirmation = True
-                auction.moderation_overdue_notified = True
-                from app.services.notification_service import send_notification
-                send_notification(db, str(auction.user_id), "Xác nhận lịch đấu giá mới", "Phiên được duyệt sau giờ bắt đầu dự kiến. Hãy chọn lịch mới trong trang phiên đấu giá.", "auction_moderation", str(auction.id))
-                continue
-            auction.status = AuctionStatus.ACTIVE
-            logger.info(f"Tự động MỞ PHIÊN {auction.id}: Đã đến giờ diễn ra (ACTIVE)!")
-            
-        if pending_auctions:
-            db.commit()
-    except Exception as e:
-        db.rollback()
-        logger.error(f"Lỗi khi rò quét mở phiên Pending: {e}")
-    finally:
-        db.close()
+
+            # Mongo returns UTC moderation timestamps, but auction times are local wall times.
+            approved = doc.get("moderated_at")
+            if approved:
+                approved = approved.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+            if doc.get("moderation_overdue_notified") or (approved and approved > doc["start_time"]):
+                flags = {"moderation_schedule_confirmation": True, "moderation_overdue_notified": True}
+                if auctions.update_one(query, {"$set": flags}).modified_count:
+                    send_notification(db, doc["user_id"], "Xác nhận lịch đấu giá mới",
+                                      "Phiên được duyệt sau giờ bắt đầu dự kiến. Hãy chọn lịch mới trong trang phiên đấu giá.",
+                                      "auction_moderation", doc["_id"])
+            else:
+                auctions.update_one(query, {"$set": {"status": "ACTIVE"}})
+        except Exception:
+            logger.exception("Lỗi khi mở phiên %s", doc["_id"])
+        finally:
+            db.close()
+
 
 def start_scheduler():
     scheduler = BackgroundScheduler()

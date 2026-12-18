@@ -120,24 +120,23 @@ class MongoQuery:
             un_query = {}
             if user_id:
                 un_query["user_id"] = str(user_id)
-            cursor = mongo_db["user_notifications"].find(un_query)
+            # Join before sorting/limiting. Old links have no is_read field.
+            pipeline = [
+                {"$match": un_query},
+                {"$lookup": {"from": "notifications", "localField": "notification_id",
+                             "foreignField": "_id", "as": "notification"}},
+                {"$unwind": "$notification"},
+                {"$set": {"is_read": {"$ifNull": ["$is_read", False]}}},
+            ]
             if self.sort_criteria:
-                clean_sort = []
-                for field, order in self.sort_criteria:
-                    if "is_read" in field:
-                        clean_sort.append(("is_read", order))
-                if clean_sort:
-                    cursor = cursor.sort(clean_sort)
+                sort = {field if field == "is_read" else f"notification.{field}": direction
+                        for field, direction in self.sort_criteria}
+                sort["_id"] = DESCENDING
+                pipeline.append({"$sort": sort})
             if self.limit_val:
-                cursor = cursor.limit(self.limit_val)
-                
-            un_list = list(cursor)
-            results = []
-            for un in un_list:
-                notif_doc = mongo_db["notifications"].find_one({"_id": un.get("notification_id")})
-                if notif_doc:
-                    results.append((self.entities[0](notif_doc), un.get("is_read", False)))
-            return results
+                pipeline.append({"$limit": self.limit_val})
+            return [(self.entities[0](row["notification"]), row["is_read"])
+                    for row in mongo_db.user_notifications.aggregate(pipeline)]
 
         # Xử lý trường hợp query distinct column, vd: query(Bid.user_id)...distinct().all()
         if len(self.entities) == 1 and hasattr(self.entities[0], "name") and not hasattr(self.entities[0], "get_collection_name"):
@@ -253,7 +252,9 @@ class MongoSession:
             for f in stmt.filters:
                 if hasattr(f, "to_mongo"):
                     query.update(f.to_mongo())
-            mongo_db[table_name].update_many(query, {"$set": stmt.values_dict})
+            from app.models.base import MongoModel
+            collection = MongoModel.resolve_collection_name(table_name)
+            return mongo_db[collection].update_many(query, {"$set": stmt.values_dict})
 
     def close(self):
         pass
@@ -289,6 +290,9 @@ def init_db():
         mongo_db["auction_moderation_images"].create_index("expires_at", expireAfterSeconds=0)
         mongo_db["bids"].create_index([("auction_id", ASCENDING), ("bid_amount", DESCENDING)])
         mongo_db["bids"].create_index([("bid_time", DESCENDING)])
+        mongo_db["bids"].create_index([("auction_id", ASCENDING), ("user_id", ASCENDING)])
+        mongo_db["user_notifications"].create_index([("user_id", ASCENDING), ("notification_id", ASCENDING)])
+        mongo_db["auction_records"].create_index([("status", ASCENDING), ("expiry_time", ASCENDING)])
         mongo_db["orders"].create_index("auction_record_id", unique=True)
         mongo_db["orders"].create_index([("status", ASCENDING), ("created_at", DESCENDING)])
         mongo_db["disputes"].create_index([("status", ASCENDING), ("created_at", DESCENDING)])

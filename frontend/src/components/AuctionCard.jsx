@@ -69,11 +69,6 @@ const AuctionCard = ({ auc }) => {
                     )}
                 </div>
 
-                {/* Lot Number Badge */}
-                <div className="absolute top-3 right-3 z-10 bg-black/60 backdrop-blur-sm text-parchment text-[9px] font-mono tracking-wider px-2 py-0.5 rounded-sm">
-                    LOT #{auc.id.split('-')[0].toUpperCase()}
-                </div>
-
                 {/* Countdown Overlay for Pending/Active */}
                 {(auc.status === 'PENDING' || auc.status === 'ACTIVE') && (
                     <div className="absolute bottom-0 left-0 right-0 bg-mahogany-deep/90 backdrop-blur-sm text-parchment py-1.5 px-3 flex justify-between items-center z-10 border-t border-gold/20">

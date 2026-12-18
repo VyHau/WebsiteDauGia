@@ -116,7 +116,7 @@ export default function Checkout() {
             'SUCCESS': { icon: <CheckCircle className="w-12 h-12 text-green-600 mx-auto mb-4" />, title: 'Biên bản đã thanh toán', msg: 'Biên bản này đã được thanh toán thành công. Xem đơn hàng của bạn trong hồ sơ.' },
             'FAILED': { icon: <AlertTriangle className="w-12 h-12 text-mahogany mx-auto mb-4" />, title: 'Biên bản đã hết hạn', msg: 'Biên bản này đã quá hạn thanh toán hoặc bị hủy bỏ. Nếu có thắc mắc vui lòng liên hệ hỗ trợ.' },
         };
-        const info = statusMessages[invoice.status] || { icon: <AlertTriangle className="w-12 h-12 text-muted mx-auto mb-4" />, title: `Trạng thái: ${invoice.status}`, msg: 'Biên bản không còn hiệu lực để thanh toán.' };
+        const info = statusMessages[invoice.status === 'EXPIRED' ? 'FAILED' : invoice.status] || { icon: <AlertTriangle className="w-12 h-12 text-muted mx-auto mb-4" />, title: `Trạng thái: ${invoice.status}`, msg: 'Biên bản không còn hiệu lực để thanh toán.' };
         return (
             <div className="min-h-screen flex items-center justify-center">
                 <div className="text-center max-w-md">

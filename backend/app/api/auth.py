@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import asyncio
+
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
+from app.core.websocket import manager
 from app.core.database import Session
 from app.api.dependencies import get_db, get_current_user
 from app.schemas.user import (
@@ -81,7 +84,11 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         )
     
     user = db.query(User).filter(User.account_id == account.id).first()
-    user_id = str(user.id) if user else ""
+    if not account.is_active:
+        raise HTTPException(403, "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.")
+    if not user:
+        raise HTTPException(401, "Không tìm thấy hồ sơ tài khoản.")
+    user_id = str(user.id)
     
     access_token = create_access_token(
         data={"sub": account.username, "user_id": user_id}
@@ -139,6 +146,32 @@ def get_my_profile(current_user: User = Depends(get_current_user), db: Session =
 
 from app.models.notification import Notification, user_notification
 
+@router.websocket("/me/notifications/ws")
+async def live_notifications(websocket: WebSocket):
+    # Authenticate the initial frame so the access token never enters the URL.
+    await websocket.accept()
+    room = None
+    try:
+        token = await asyncio.wait_for(websocket.receive_text(), timeout=10)
+        db = Session()
+        try:
+            user = get_current_user(token, db)
+        finally:
+            db.close()
+        room = f"user:{user.id}"
+        await manager.connect(websocket, room, accepted=True)
+        await websocket.send_json({"type": "ready"})
+        while True:
+            await websocket.receive_text()
+    except (HTTPException, asyncio.TimeoutError):
+        await websocket.close(code=4401)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if room:
+            manager.disconnect(websocket, room)
+
+
 @router.get("/me/notifications")
 def get_my_notifications(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # Lấy thông báo kèm trạng thái is_read từ bảng trung gian
@@ -170,8 +203,8 @@ def mark_notification_as_read(notif_id: str, current_user: User = Depends(get_cu
         where(user_notification.c.notification_id == notif_id).\
         where(user_notification.c.user_id == current_user.id).\
         values(is_read=True)
-    db.execute(stmt)
-    db.commit()
+    if not db.execute(stmt).matched_count:
+        raise HTTPException(404, "Không tìm thấy thông báo.")
     return {"message": "Đã đánh dấu đã đọc"}
 
 from app.api.dependencies import get_current_admin

@@ -7,24 +7,21 @@ from app.models.product import Product, Image, Category
 from app.models.auction import Auction, Bid, FeeConfig
 from app.services.ekyc_service import EkycService
 from typing import List, Optional
-from datetime import datetime, timezone
-import asyncio
+from datetime import datetime
 import os
 import uuid
 from urllib.parse import urlparse
 import httpx
-from uuid import UUID
 from decimal import Decimal
 from pydantic import BaseModel
 from fastapi import WebSocket, WebSocketDisconnect
 from app.services.bidding_service import BiddingService
 from app.core.websocket import manager
 
-from app.models.financial import Wallet, WalletTransaction
-from app.models.enums import WalletType, TransactionType, ProductStatus
+from app.models.enums import ProductStatus
 from app.models.user import ReputationHistory
 from app.core.config import settings
-from app.services.wallet_service import release_deposit
+from app.services.auction_settlement import claim_auction, settle_cancellation
 from app.services.moderation.moderation_service import queue_moderation
 from app.services.moderation.gemini_service import normalize_image
 from app.core.database import get_mongo_db
@@ -68,11 +65,17 @@ async def _load_existing_image_bytes(file_url: str) -> bytes:
         if os.path.isfile(local_path):
             with open(local_path, "rb") as f:
                 return f.read(settings.AI_MAX_IMAGE_BYTES + 1)
-    if parsed.scheme in ("http", "https"):
-        async with httpx.AsyncClient(timeout=15.0) as http_client:
-            resp = await http_client.get(file_url)
-            resp.raise_for_status()
-            return resp.content[: settings.AI_MAX_IMAGE_BYTES + 1]
+    # Only the image host used by our uploader can supply remote moderation bytes.
+    if parsed.scheme == "https" and parsed.hostname == "i.ibb.co":
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as http_client:
+            async with http_client.stream("GET", file_url) as response:
+                response.raise_for_status()
+                data = bytearray()
+                async for chunk in response.aiter_bytes():
+                    data.extend(chunk)
+                    if len(data) > settings.AI_MAX_IMAGE_BYTES:
+                        raise ValueError("Ảnh quá lớn")
+                return bytes(data)
     raise ValueError("Không thể đọc ảnh hiện tại")
 
 
@@ -177,11 +180,14 @@ def confirm_new_schedule(
     now = datetime.now(start_time.tzinfo) if start_time.tzinfo else datetime.now()
     if start_time <= now or end_time <= start_time:
         raise HTTPException(400, "Lịch mới phải bắt đầu trong tương lai và kết thúc sau giờ bắt đầu")
-    auction.start_time = start_time
-    auction.end_time = end_time
-    auction.moderation_schedule_confirmation = False
-    auction.moderation_overdue_notified = False
-    db.commit()
+    updated = get_mongo_db().auctions.update_one(
+        {"_id": auction.id, "status": "PENDING", "processing_token": None,
+         "moderation_status": auction.moderation_status, "start_time": auction.start_time},
+        {"$set": {"start_time": start_time, "end_time": end_time,
+                  "moderation_schedule_confirmation": False, "moderation_overdue_notified": False}},
+    )
+    if not updated.matched_count:
+        raise HTTPException(409, "Phiên đã thay đổi. Vui lòng tải lại.")
     return {"auction_id": auction_id, "start_time": str(start_time), "end_time": str(end_time), "status": "PENDING"}
 
 @router.get("/categories")
@@ -263,6 +269,7 @@ def get_auction_detail(auction_id: str, db: Session = Depends(get_db)):
     return {
         "id": str(auction.id),
         "product_name": auction.product.name,
+        "category_id": str(auction.product.category_id),
         "description": auction.product.description,
         "origin": auction.product.origin,
         "condition": auction.product.condition.value if auction.product.condition else None,
@@ -330,6 +337,8 @@ async def create_auction(
     files: List[UploadFile] = File(None),
     # Optional relist source
     relist_id: Optional[str] = Form(None),
+    reuse_cover: bool = Form(False),
+    reuse_details: bool = Form(False),
     # Dependencies
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -357,58 +366,56 @@ async def create_auction(
     if not category_exists:
         raise HTTPException(status_code=400, detail="Danh mục sản phẩm không hợp lệ hoặc chưa chọn")
 
-    # Validate every original upload, then strip metadata/re-encode a moderation copy.
-    if files and len(files) > settings.AI_MAX_IMAGES:
-        raise HTTPException(status_code=400, detail=f"Tối đa {settings.AI_MAX_IMAGES} ảnh cho mỗi phiên")
-    moderation_images = []
-    total_image_bytes = 0
+    # Reuse only images belonging to the seller's failed auction, never client URLs.
+    previous = []
+    if relist_id:
+        source = db.query(Auction).filter(Auction.id == relist_id, Auction.user_id == current_user.id).first()
+        if not source or source.status != AuctionStatus.FAILED:
+            raise HTTPException(409, "Chỉ có thể đăng lại phiên thất bại của chính bạn.")
+        originals = db.query(Image).filter(Image.product_id == source.product_id).order_by(Image.is_cover.desc()).all()
+        previous = [img for img in originals if not files or (reuse_cover if img.is_cover else reuse_details)]
+
+    if len(previous) + len(files or []) > settings.AI_MAX_IMAGES:
+        raise HTTPException(400, f"Tối đa {settings.AI_MAX_IMAGES} ảnh cho mỗi phiên")
+    # Keep the same order in the product gallery and moderation payload.
+    gallery = []
+    for img in previous:
+        try:
+            raw = await _load_existing_image_bytes(img.file_url)
+            if len(raw) > settings.AI_MAX_IMAGE_BYTES:
+                raise ValueError("Ảnh quá lớn")
+            cleaned, _ = normalize_image(raw)
+        except Exception:
+            raise HTTPException(400, "Không đọc được ảnh cũ. Vui lòng tải lại ảnh cho phiên mới.")
+        gallery.append((img.file_url, cleaned))
+
+    fresh = []
     for img in files or []:
         raw = await img.read(settings.AI_MAX_IMAGE_BYTES + 1)
         if len(raw) > settings.AI_MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=400, detail="Mỗi ảnh không được vượt quá 5 MB")
+            raise HTTPException(400, "Mỗi ảnh không được vượt quá 5 MB")
         if img.content_type not in ("image/jpeg", "image/png", "image/webp"):
-            raise HTTPException(status_code=400, detail="Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP")
+            raise HTTPException(400, "Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP")
         try:
             with PILImage.open(BytesIO(raw)) as parsed:
                 parsed.verify()
             cleaned, _ = normalize_image(raw)
         except Exception:
-            raise HTTPException(status_code=400, detail="Tệp tải lên không phải ảnh hợp lệ")
-        moderation_images.append(cleaned)
-        total_image_bytes += len(cleaned)
-        if total_image_bytes > settings.AI_MAX_TOTAL_IMAGE_BYTES:
-            raise HTTPException(status_code=400, detail="Tổng dung lượng ảnh sau xử lý không được vượt quá 15 MB")
-        await img.seek(0)
-
-    # 3. Xử lý ảnh
+            raise HTTPException(400, "Tệp tải lên không phải ảnh hợp lệ")
+        fresh.append((None, cleaned))
+    gallery = gallery + fresh if reuse_cover else fresh + gallery
+    moderation_images = [data for _, data in gallery]
+    if not gallery:
+        raise HTTPException(400, "Cần ít nhất một ảnh sản phẩm hợp lệ.")
+    if sum(map(len, moderation_images)) > settings.AI_MAX_TOTAL_IMAGE_BYTES:
+        raise HTTPException(400, "Tổng dung lượng ảnh sau xử lý không được vượt quá 15 MB")
     uploaded_urls = []
-    if files and len(files) > 0:
-        try:
-            # Upload toàn bộ ảnh mới lên ImgBB
-            upload_tasks = []
-            for idx, img in enumerate(files):
-                img_bytes = moderation_images[idx]
-                filename = f"prod_{int(datetime.now().timestamp())}_{idx}.jpg"
-                upload_tasks.append(EkycService.upload_image(img_bytes, filename))
-                
-            uploaded_urls = await asyncio.gather(*upload_tasks)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Lỗi khi tải ảnh lên server: {str(e)}")
-    elif relist_id:
-        # Lấy lại ảnh từ phiên cũ
-        from app.models.product import Image as ProductImage
-        old_images = db.query(ProductImage).join(Auction, ProductImage.product_id == Auction.product_id)\
-            .filter(Auction.id == relist_id).order_by(ProductImage.is_cover.desc()).all()
-        uploaded_urls = [img.file_url for img in old_images]
-        
-        if not uploaded_urls:
-            raise HTTPException(status_code=400, detail="Không tìm thấy ảnh từ phiên cũ để đăng lại")
-        # Do not fetch arbitrary seller supplied URLs into the worker/API (SSRF).
-        # A relist must include fresh image uploads so moderation has the actual bytes.
-        raise HTTPException(status_code=400, detail="Vui lòng tải lại ít nhất một ảnh khi đăng lại để kiểm duyệt an toàn")
-
-    if not moderation_images:
-        raise HTTPException(status_code=400, detail="Cần tải lên ảnh mới để Gemini có thể kiểm duyệt toàn bộ hình ảnh")
+    for url, data in gallery:
+        if not url:
+            url = await EkycService.upload_image(data, f"prod_{uuid.uuid4().hex}.jpg")
+        if not url:
+            raise HTTPException(502, "Không tải được ảnh sản phẩm.")
+        uploaded_urls.append(url)
 
     # Truy vấn cấu hình phí mặc định
     platform_fee_config = db.query(FeeConfig).filter(FeeConfig.name == 'PLATFORM_FEE').first()
@@ -418,8 +425,6 @@ async def create_auction(
     platform_fee_pct = platform_fee_config.percentage if platform_fee_config else Decimal('5.00')
     cancel_fee_pct = cancel_fee_config.percentage if cancel_fee_config else Decimal('10.00')
 
-    # Trạng thái phiên đấu giá
-    now = datetime.now(start_time.tzinfo) if start_time.tzinfo else datetime.now()
     # Never activate an unmoderated listing. APScheduler will open it after approval.
     auction_status = AuctionStatus.PENDING
 
@@ -427,7 +432,7 @@ async def create_auction(
     try:
         # Bước 1: Lưu Sản Phẩm
         new_product = Product(
-            category_id=category_id,
+            category_id=cat_id_clean,
             name=name,
             condition=condition,
             description=description,
@@ -519,107 +524,26 @@ async def cancel_auction(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    try:
-        # Bắt buộc lock phiên
-        auction = db.query(Auction).filter(Auction.id == auction_id).with_for_update().first()
-        if not auction:
-            raise HTTPException(status_code=404, detail="Phiên đấu giá không tồn tại")
-            
-        if str(auction.user_id) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="Chỉ Chủ sở hữu mới có quyền huỷ phiên đấu giá")
-            
-        if auction.status not in (AuctionStatus.PENDING, AuctionStatus.ACTIVE):
-            raise HTTPException(status_code=400, detail="Không thể hủy phiên đấu giá đã kết thúc hoặc đã hủy")
-            
-        # 1. Tính toán Phạt
-        phi_huy = (auction.cancellation_fee / Decimal('100.0')) if auction.cancellation_fee is not None else Decimal('0.10')
-        total_penalty = auction.start_price * phi_huy
-        
-        seller_wallet = db.query(Wallet).filter(Wallet.user_id == current_user.id).with_for_update().first()
-        if not seller_wallet or seller_wallet.available_balance < total_penalty:
-            raise HTTPException(status_code=400, detail=f"Không đủ tiền để trả phí hủy ngang phiên! Ví khả dụng cần tối thiểu {total_penalty} VNĐ")
-            
-        admin_wallet = db.query(Wallet).filter(Wallet.user_id == settings.ADMIN_SYSTEM_ID).with_for_update().first()
-        
-        # 2. Xử lý phân bổ tiền phạt
-        seller_wallet.available_balance -= total_penalty
-        db.add(WalletTransaction(
-            source_wallet_id=seller_wallet.id,
-            transaction_type=TransactionType.PENALTY,
-            amount=total_penalty,
-            reference_id=f"cancel_{auction.id}",
-            transaction_time=datetime.now()
-        ))
-        
-        # Phân loại luồng Trúng Bid hay Chưa
-        bids = db.query(Bid).filter(Bid.auction_id == auction.id).all()
-        # Sort danh sách user_id tránh Deadlock khi lock Multi-Wallets
-        unique_bidders = sorted(list(set(str(b.user_id) for b in bids)))
-        
-        if len(unique_bidders) == 0:
-            # Trường hợp A1: CHƯA có Bid -> Sàn ăn 100% Phạt
-            if admin_wallet:
-                admin_wallet.available_balance += total_penalty
-                db.add(WalletTransaction(
-                    destination_wallet_id=admin_wallet.id,
-                    transaction_type=TransactionType.TRANSFER,
-                    amount=total_penalty,
-                    reference_id=f"cancel_recv_{auction.id}",
-                    transaction_time=datetime.now()
-                ))
-        else:
-            # Trường hợp A2: ĐÃ có Bid -> Sàn ăn phí Sàn, Bidders được chia tiền bồi thường
-            phi_san_ratio = (auction.platform_fee / Decimal('100.0')) if auction.platform_fee is not None else Decimal('0.05')
-            admin_share = total_penalty * phi_san_ratio
-            bidder_total_share = total_penalty - admin_share
-            share_per_bidder = bidder_total_share / Decimal(str(len(unique_bidders)))
-            
-            if admin_wallet:
-                admin_wallet.available_balance += admin_share
-                db.add(WalletTransaction(
-                    destination_wallet_id=admin_wallet.id,
-                    transaction_type=TransactionType.FEE, # Biến luồng thành phí
-                    amount=admin_share,
-                    reference_id=f"cancel_fee_{auction.id}",
-                    transaction_time=datetime.now()
-                ))
-                
-            for bidder_id in unique_bidders:
-                bidder_wallet = db.query(Wallet).filter(Wallet.user_id == bidder_id).with_for_update().first()
-                if bidder_wallet:
-                    bidder_wallet.available_balance += share_per_bidder
-                    db.add(WalletTransaction(
-                        destination_wallet_id=bidder_wallet.id,
-                        transaction_type=TransactionType.TRANSFER, # Quà đền bù
-                        amount=share_per_bidder,
-                        reference_id=f"cancel_comp_{auction.id}",
-                        transaction_time=datetime.now()
-                    ))
-                # Gỡ đóng băng tiền cọc bằng hàm có sẵn
-                release_deposit(db, user_id=bidder_id, amount=auction.deposit_amount, reference_id=f"r_canc_{auction.id}")
+    auction = db.query(Auction).filter(Auction.id == auction_id).first()
+    if not auction:
+        raise HTTPException(404, "Phiên đấu giá không tồn tại.")
+    if auction.user_id != current_user.id:
+        raise HTTPException(403, "Chỉ chủ sở hữu mới có quyền hủy phiên đấu giá.")
+    if auction.status not in (AuctionStatus.PENDING, AuctionStatus.ACTIVE):
+        raise HTTPException(400, "Phiên đấu giá đã kết thúc hoặc đã hủy.")
 
-        # 3. Kéo State
-        auction.status = AuctionStatus.CANCELLED
+    with claim_auction(auction):
+        bidder_ids = get_mongo_db().bids.distinct("user_id", {"auction_id": auction.id})
+        penalty = settle_cancellation(db, auction, bidder_ids)
         product = db.query(Product).filter(Product.id == auction.product_id).first()
         if product:
             product.status = ProductStatus.AVAILABLE
-            
-        # 4. Trừ Uy tín (Nặng)
+        deduction = min(50, current_user.reputation_score)
+        current_user.reputation_score -= deduction
         db.add(ReputationHistory(
-            user_id=current_user.id,
-            score_change=-50,
-            reason=f"Phạt hệ thống: Hủy ngang lô hàng phiên {auction.id}.",
-            created_at=datetime.now().date()
+            user_id=current_user.id, score_change=-deduction,
+            reason=f"Hủy phiên đấu giá {auction.id}.", created_at=datetime.now().date(),
         ))
-        # Đồng bộ luôn điểm Gốc
-        current_user.reputation_score = max(0, current_user.reputation_score - 50)
-        
+        auction.status = AuctionStatus.CANCELLED
         db.commit()
-        return {"message": "Hủy phiên đấu giá thành công!", "penalty_applied": total_penalty}
-        
-    except HTTPException as e:
-        db.rollback()
-        raise e
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Lỗi hệ thống khi hủy lệnh: {str(e)}")
+    return {"message": "Hủy phiên đấu giá thành công!", "penalty_applied": penalty}

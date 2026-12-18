@@ -77,6 +77,10 @@ export default function AuctionDetail() {
         ws.current.onmessage = (event) => {
             try {
                 const data = JSON.parse(event.data);
+                if (data.type === 'auction_ended') {
+                    loadData();
+                    return;
+                }
                 if (data.type === 'new_bid') {
                     // Kiểm tra xem người dùng hiện tại có vừa bị vượt giá hay không
                     const currUser = currentUserRef.current;

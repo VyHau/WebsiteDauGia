@@ -12,6 +12,7 @@ class AuctionRecord(Base):
     created_at = Column(Date, nullable=False)
     status = Column(Enum(RecordStatus), default=RecordStatus.PENDING)
     expiry_time = Column(DateTime, nullable=False) # Changed from INT to DateTime for optimal schedule checking
+    winning_price = Column(Numeric(15, 2))
     winning_rank = Column(Integer) # 1 for Top 1, 2 for Top 2, etc.
     
     order = relationship("Order", back_populates="auction_record", uselist=False)

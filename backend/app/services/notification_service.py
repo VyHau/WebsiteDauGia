@@ -2,8 +2,8 @@ from app.core.database import Session
 from app.models.notification import Notification
 from app.models.user import User
 from app.core.websocket import manager
-from fastapi import HTTPException
-import asyncio
+from datetime import datetime, timezone
+import logging
 
 def send_notification(
     db: Session, 
@@ -27,6 +27,7 @@ def send_notification(
             notification_type=notification_type,
             title=title,
             content=message,
+            created_at=datetime.now(timezone.utc),
             reference_id=reference_id
         )
         
@@ -35,21 +36,10 @@ def send_notification(
         db.add(notif)
         db.flush() # Để code cấp trên quyết định commit
         
-        # Gửi websocket
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            msg = {
-                "type": notification_type,
-                "title": title,
-                "message": message,
-                "reference_id": str(reference_id) if reference_id else None
-            }
-            loop.create_task(manager.broadcast_bid(str(user.id), msg))
-            
-        return True
-    except Exception as e:
-        # Không bóp chết main loop nếu Notification thất bại
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.error(f"Gửi Notification cho rớt ({user_id}): {e}")
+    except Exception:
+        logging.getLogger(__name__).exception("Lỗi lưu thông báo cho người dùng %s", user_id)
         return False
+
+    # Only signal a refresh. Reading the content still requires a valid account.
+    manager.publish(f"user:{user_id}", {"type": "notifications_changed"})
+    return True

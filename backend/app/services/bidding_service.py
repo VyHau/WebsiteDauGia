@@ -1,15 +1,14 @@
-from app.core.database import Session
+from app.core.database import Session, get_mongo_db
 from app.models.auction import Auction, Bid
 from app.models.user import User
 from app.models.enums import AuctionStatus
 from app.services.wallet_service import hold_deposit
-from app.core.redis import get_redis_client
+from app.services.auction_settlement import claim_auction
 from app.core.websocket import manager
 from fastapi import HTTPException
 from decimal import Decimal
 from datetime import datetime, timedelta
 
-redis_client = get_redis_client()
 
 def hide_user_name(full_name: str) -> str:
     """Che tên người dùng để bảo vệ danh tính theo chuẩn sàn TMĐT (Shopee/Lazada)"""
@@ -32,26 +31,8 @@ def hide_user_name(full_name: str) -> str:
 
 class BiddingService:
     @staticmethod
-    def _get_redis_key(auction_id: str) -> str:
-        return f"auction:{auction_id}:depositors"
-
-    @staticmethod
-    def ensure_redis_cache(db: Session, auction_id: str):
-        """Khôi phục Set Redis nếu Cache Server vừa bị khởi động lại"""
-        key = BiddingService._get_redis_key(auction_id)
-        if not redis_client.exists(key):
-            # Truy vấn danh sách người đã chốt bid an toàn trước đó
-            bidders = db.query(Bid.user_id).filter(Bid.auction_id == auction_id).distinct().all()
-            if bidders:
-                ids = [str(b[0]) for b in bidders]
-                redis_client.sadd(key, *ids)
-
-    @staticmethod
     async def process_bid(db: Session, current_user: User, auction_id: str, bid_amount: Decimal):
-        key_redis = BiddingService._get_redis_key(auction_id)
-        
-        # 1. Pessimistic Lock Database Record để chống Race Condition ngay lập tức
-        auction = db.query(Auction).filter(Auction.id == auction_id).with_for_update().first()
+        auction = db.query(Auction).filter(Auction.id == auction_id).first()
         if not auction:
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên đấu giá")
 
@@ -71,42 +52,24 @@ class BiddingService:
         if bid_amount < auction.current_price + auction.step_price:
             raise HTTPException(status_code=400, detail="Giá đã thay đổi hoặc bước giá không hợp lệ, vui lòng ra giá cao hơn!")
 
-        # Restore cache nếu rớt
-        BiddingService.ensure_redis_cache(db, auction_id)
+        with claim_auction(auction):
+            # Check persisted bids under the auction claim. An evicted cache must
+            # never cause a second debit or let a bidder skip the deposit.
+            prior = get_mongo_db().bids.find_one(
+                {"auction_id": auction.id, "user_id": current_user.id}, {"_id": 1}
+            )
+            if not prior:
+                hold_deposit(db, user_id=current_user.id, amount=auction.deposit_amount, reference_id=auction.id)
 
-        # 2. Xử lý đặt cọc qua Redis
-        user_id_str = str(current_user.id)
-        is_depositor = redis_client.sismember(key_redis, user_id_str)
-        
-        if not is_depositor:
-            # Chưa từng xuống cọc phòng này -> Trừ Ví
-            try:
-                hold_deposit(db, user_id=user_id_str, amount=auction.deposit_amount, reference_id=str(auction.id))
-            except HTTPException as e:
-                raise HTTPException(status_code=400, detail=f"Hold cọc thất bại: {e.detail}")
-            # Cache thẻ lên Redis
-            redis_client.sadd(key_redis, user_id_str)
-
-        # 3. Ghi giá mới xuống SQL & Update Giá
-        now = datetime.now()
-        
-        # Anti-sniping: Nếu có lượt trả giá trong 60 giây cuối cùng, tự động gia hạn thêm 60 giây
-        remaining_seconds = (auction.end_time - now).total_seconds()
-        extended = False
-        if 0 < remaining_seconds <= 60:
-            auction.end_time = auction.end_time + timedelta(seconds=60)
-            extended = True
-
-        new_bid = Bid(
-            user_id=current_user.id,
-            auction_id=auction.id,
-            bid_amount=bid_amount,
-            bid_time=now
-        )
-        db.add(new_bid)
-        
-        auction.current_price = bid_amount
-        db.commit()
+            now = datetime.now()
+            extended = 0 < (auction.end_time - now).total_seconds() <= 60
+            if extended:
+                auction.end_time += timedelta(seconds=60)
+            new_bid = Bid(user_id=current_user.id, auction_id=auction.id,
+                          bid_amount=bid_amount, bid_time=now)
+            db.add(new_bid)
+            auction.current_price = bid_amount
+            db.commit()
 
         # 4. Bắn pháo sự kiện (Realtime)
         bid_packet = {

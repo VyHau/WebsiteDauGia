@@ -8,62 +8,36 @@ from datetime import datetime
 from fastapi import HTTPException
 from app.core.config import settings
 
-# Task 3: Wallet Service
-# Các hàm thao tác ví được thiết kế để inject Session (db) từ API để bọc trong db.begin() ở cấp trên nếu cần.
+def _move_deposit(db, user_id, amount, reference_id, kind):
+    wallet = _get_user_wallet(db, user_id)
+    if not wallet:
+        raise HTTPException(404, "Không tìm thấy ví người dùng.")
+    if amount <= 0:
+        raise HTTPException(400, "Tiền cọc phải lớn hơn 0.")
+    hold = kind == TransactionType.HOLD
+    source = "available_balance" if hold else "frozen_balance"
+    delta = float(amount) if hold else -float(amount)
+    updated = get_mongo_db().wallets.update_one(
+        {"_id": wallet.id, source: {"$gte": float(amount)}},
+        {"$inc": {"available_balance": -delta, "frozen_balance": delta}},
+    )
+    if not updated.modified_count:
+        raise HTTPException(400, "Số dư khả dụng không đủ để cọc." if hold else "Tiền cọc không đủ để hoàn lại.")
+    db.add(WalletTransaction(
+        source_wallet_id=wallet.id, transaction_type=kind, status=TransactionStatus.SUCCESS,
+        amount=amount, reference_id=reference_id, transaction_time=datetime.now(),
+    ))
+    db.flush()
+    return True
+
 
 def hold_deposit(db: Session, user_id: str, amount: Decimal, reference_id=None):
-    """Trừ tiền khả dụng, đưa vào trạng thái đóng băng để khoá cọc"""
-    # with_for_update() khóa row database để tránh Race Condition (Nhiều request bid đồng thời)
-    wallet = db.query(Wallet).filter(Wallet.user_id == user_id, Wallet.wallet_type == WalletType.USER_WALLET).with_for_update().first()
-    if not wallet:
-        raise HTTPException(status_code=404, detail="Không tìm thấy ví người dùng")
-        
-    if wallet.available_balance < amount:
-        raise HTTPException(status_code=400, detail="Số dư khả dụng không đủ để cọc")
-        
-    try:
-        wallet.available_balance -= amount
-        wallet.frozen_balance += amount
-        
-        transaction = WalletTransaction(
-            source_wallet_id=wallet.id,
-            transaction_type=TransactionType.HOLD,
-            amount=amount,
-            reference_id=reference_id,
-            transaction_time=datetime.utcnow()
-        )
-        db.add(transaction)
-        db.flush() # Lưu thay đổi tạm để có ID
-        return True
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi khoá cọc: {str(e)}")
+    return _move_deposit(db, user_id, amount, reference_id, TransactionType.HOLD)
+
 
 def release_deposit(db: Session, user_id: str, amount: Decimal, reference_id=None):
-    """Trả cọc từ đóng băng về khả dụng"""
-    wallet = db.query(Wallet).filter(Wallet.user_id == user_id, Wallet.wallet_type == WalletType.USER_WALLET).with_for_update().first()
-    if not wallet:
-        raise HTTPException(status_code=404, detail="Không tìm thấy ví người dùng")
-        
-    if wallet.frozen_balance < amount:
-        raise HTTPException(status_code=400, detail="Tiền cọc đóng băng không đủ để hoàn lại")
-        
-    try:
-        wallet.frozen_balance -= amount
-        wallet.available_balance += amount
-        
-        transaction = WalletTransaction(
-            source_wallet_id=wallet.id,
-            transaction_type=TransactionType.RELEASE,
-            status=TransactionStatus.SUCCESS,
-            amount=amount,
-            reference_id=reference_id,
-            transaction_time=datetime.utcnow()
-        )
-        db.add(transaction)
-        db.flush()
-        return True
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi xử lý hoàn cọc: {str(e)}")
+    return _move_deposit(db, user_id, amount, reference_id, TransactionType.RELEASE)
+
 
 def _get_user_wallet(db: Session, user_id: str):
     return db.query(Wallet).filter(
@@ -81,8 +55,6 @@ def _get_escrow_wallet(db: Session):
 
 def _get_admin_wallet(db: Session):
     wallet = db.query(Wallet).filter(Wallet.wallet_type == WalletType.ADMIN_WALLET).with_for_update().first()
-    if not wallet and settings.ADMIN_SYSTEM_ID:
-        wallet = db.query(Wallet).filter(Wallet.user_id == settings.ADMIN_SYSTEM_ID).with_for_update().first()
     return wallet
 
 
@@ -132,11 +104,12 @@ def execute_full_payment(db: Session, record, amount: Decimal, deposit: Decimal)
     # Một số biên bản cũ chỉ có giá trị mặc định PENDING trên model.
     token = uuid.uuid4().hex
     claim = mongo.auction_records.update_one(
-        {"_id": record.id, "status": {"$in": ["PENDING", None]}, "processing_token": None},
+        {"_id": record.id, "status": {"$in": ["PENDING", None]}, "processing_token": None,
+         "$or": [{"expiry_time": {"$gt": datetime.now()}}, {"expiry_time": None}]},
         {"$set": {"processing_token": token}},
     )
     if not claim.modified_count:
-        raise HTTPException(409, "Biên bản đã thanh toán hoặc đang được xử lý.")
+        raise HTTPException(409, "Biên bản đã hết hạn, đã thanh toán hoặc đang được xử lý.")
 
     remaining = amount - deposit
     debit = mongo.wallets.update_one(

@@ -1,25 +1,67 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Search, User, Heart, ShoppingBag, Bell, Wallet, ChevronDown, LogOut, ShieldCheck, ClipboardList, Box, LayoutDashboard } from 'lucide-react';
 import client from '../api/client';
 
 const Layout = () => {
-    const navigate = useNavigate();
+    const { pathname } = useLocation();
     const [profile, setProfile] = useState(null);
     const [notifications, setNotifications] = useState([]);
 
+    const token = localStorage.getItem('token');
     useEffect(() => {
-        // Fetch user data if token exists
-        if (localStorage.getItem('token')) {
-            client.get('/auth/me')
-                .then(res => setProfile(res.data))
-                .catch(() => setProfile(null));
+        if (!token) return;
+        const controller = new AbortController();
+        client.get('/auth/me', { signal: controller.signal })
+            .then(({ data }) => setProfile(data))
+            .catch(() => {
+                if (!controller.signal.aborted) setProfile(null);
+            });
+        return () => controller.abort();
+    }, [token, pathname]);
 
-            client.get('/auth/me/notifications')
-                .then(res => setNotifications(res.data))
-                .catch(console.error);
-        }
-    }, [navigate]);
+    useEffect(() => {
+        if (!token) return;
+        let stopped = false;
+        let socket;
+        let retry;
+        let latest = 0;
+        const refresh = async () => {
+            const request = ++latest;
+            try {
+                const { data } = await client.get('/auth/me/notifications');
+                if (!stopped && request === latest) setNotifications(data);
+            } catch (error) {
+                if (!stopped && error.response?.status === 401) setProfile(null);
+            }
+        };
+        const connect = () => {
+            const url = new URL('/auth/me/notifications/ws', client.defaults.baseURL);
+            url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+            socket = new WebSocket(url);
+            socket.onopen = () => socket.send(token);
+            socket.onmessage = event => {
+                if (JSON.parse(event.data).type === 'notifications_changed') refresh();
+            };
+            socket.onclose = event => {
+                if (!stopped && event.code !== 4401) retry = window.setTimeout(connect, 5000);
+            };
+        };
+        connect();
+        refresh();
+        // Worker notifications may originate outside the API process.
+        window.addEventListener('focus', refresh);
+        const interval = window.setInterval(() => {
+            if (!document.hidden) refresh();
+        }, 60000);
+        return () => {
+            stopped = true;
+            window.clearTimeout(retry);
+            window.clearInterval(interval);
+            window.removeEventListener('focus', refresh);
+            socket?.close();
+        };
+    }, [token]);
 
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -154,7 +196,7 @@ const Layout = () => {
                                                                 if (!n.is_read) {
                                                                     client.post(`/auth/notifications/${n.id}/read`)
                                                                         .then(() => {
-                                                                            setNotifications(notifications.map(notif =>
+                                                                            setNotifications(previous => previous.map(notif =>
                                                                                 notif.id === n.id ? { ...notif, is_read: true } : notif
                                                                             ));
                                                                         });

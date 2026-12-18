@@ -12,7 +12,7 @@ from app.api.dependencies import get_db, get_current_user, get_current_admin
 from app.models.user import User, ReputationHistory
 from app.models.enums import RecordStatus, OrderStatus, WalletType
 from app.models.order import AuctionRecord, Order, Dispute, DisputeStatus
-from app.models.auction import Auction
+from app.models.auction import Auction, Bid
 from app.models.financial import Wallet
 from app.services.wallet_service import (
     release_deposit,
@@ -21,6 +21,7 @@ from app.services.wallet_service import (
     is_order_disbursed,
 )
 from app.services.notification_service import send_notification
+from app.services.auction_closer import ranked_bids
 from app.services.ekyc_service import EkycService
 
 router = APIRouter(tags=["orders"])
@@ -29,6 +30,26 @@ class CheckoutRequest(BaseModel):
     dia_chi_giao_hang: str
     ghi_chu: str = ""
     pin_code: str
+
+def _invoice_status(record):
+    if record.status == RecordStatus.PENDING and record.expiry_time and record.expiry_time <= datetime.now():
+        return "EXPIRED"
+    return record.status.value
+
+
+def _winning_price(db, record, auction):
+    if record.winning_price is not None:
+        return record.winning_price
+    if (record.winning_rank or 1) > 1:
+        # Before the snapshot was added, only the bids recorded the runner-up's price.
+        bid = db.query(Bid).filter(Bid.auction_id == auction.id, Bid.user_id == record.user_id).order_by(
+            Bid.bid_amount.desc()
+        ).first()
+        if not bid:
+            raise HTTPException(409, "Không tìm thấy giá đã đặt của người được chuyển quyền mua.")
+        return bid.bid_amount
+    return auction.current_price
+
 
 @router.get("/invoices/{invoice_id}")
 def get_invoice_detail(
@@ -72,7 +93,7 @@ def get_invoice_detail(
     
     # Lấy platform_fee từ phiên (đơn vị %)
     platform_fee_pct = float(auction.platform_fee) if auction.platform_fee is not None else 5.0
-    winning_price = float(auction.current_price)
+    winning_price = float(_winning_price(db, record, auction))
     deposit = float(auction.deposit_amount)
     platform_fee_amount = winning_price * (platform_fee_pct / 100)
     # Số tiền cần trả thêm (sau khi trừ cọc)
@@ -89,7 +110,7 @@ def get_invoice_detail(
 
     return {
         "id": str(record.id),
-        "status": record.status.value,
+        "status": _invoice_status(record),
         "expiry_time": record.expiry_time.isoformat() if record.expiry_time else None,
         "winning_rank": record.winning_rank,
         # Thông tin sản phẩm
@@ -136,6 +157,8 @@ async def checkout_invoice(
         if str(record.user_id) != str(current_user.id):
             raise HTTPException(status_code=403, detail="Chỉ người trúng thầu (Winner) mới được phép thanh toán biên bản này")
             
+        if _invoice_status(record) == "EXPIRED":
+            raise HTTPException(409, "Biên bản đã hết hạn thanh toán.")
         if record.status != RecordStatus.PENDING or record.processing_token:
             raise HTTPException(status_code=400, detail="Biên bản không ở trạng thái CHO_THANH_TOAN")
             
@@ -153,7 +176,7 @@ async def checkout_invoice(
         if not verify_password(payload.pin_code, wallet.pin_code):
             raise HTTPException(status_code=400, detail="Mã PIN không chính xác!")
 
-        tong_tien_hang = auction.current_price
+        tong_tien_hang = _winning_price(db, record, auction)
         tien_coc_da_giu = auction.deposit_amount
         execute_full_payment(db, record, tong_tien_hang, tien_coc_da_giu)
 
@@ -173,19 +196,9 @@ async def checkout_invoice(
         db.commit()
 
         # Bước 4: Hoàn cọc cho những người tham gia khác (Hạng 2, Hạng 3)
-        from app.models.auction import Bid
-        top_bids = db.query(Bid).filter(Bid.auction_id == auction.id).order_by(Bid.bid_amount.desc()).all()
-        unique_bidders = []
-        seen_users = set()
-        for b in top_bids:
-            if b.user_id not in seen_users:
-                unique_bidders.append(b.user_id)
-                seen_users.add(b.user_id)
-        
-        # Chỉ nhả cọc cho các hạng dự phòng sau người đã thanh toán.
         rank = record.winning_rank or 1
-        other_winners = unique_bidders[rank:3]
-        for other_uid in other_winners:
+        for bid in ranked_bids(db, auction.id)[rank:3]:
+            other_uid = bid.user_id
             try:
                 # Kiểm tra xem họ có đang bị giam cọc không để tránh lỗi
                 release_deposit(db, user_id=str(other_uid), amount=auction.deposit_amount, reference_id=f"refund_others_{auction.id}")
@@ -519,8 +532,8 @@ def get_my_purchases(current_user: User = Depends(get_current_user), db: Session
                 "invoice_id": str(r.id),
                 "order_id": str(order.id) if order else None,
                 "auction_name": auction.product.name if auction.product else "Thất lạc danh tính",
-                "total_amount": float(order.total_amount) if order else float(auction.current_price - auction.deposit_amount),
-                "status": order.status.value if order else r.status.value,
+                "total_amount": float(order.total_amount) if order else float(_winning_price(db, r, auction)),
+                "status": order.status.value if order else _invoice_status(r),
                 "created_at": str(order.created_at) if order else str(r.created_at),
                 "is_invoice": not bool(order),
                 "has_review": bool(order and order.rating_score is not None),

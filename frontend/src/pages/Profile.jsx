@@ -5,6 +5,8 @@ import { LogOut, ShieldCheck, User as UserIcon, Award, Wallet as WalletIcon, Loc
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 
+const invoiceStatuses = { PENDING: 'Chờ thanh toán', EXPIRED: 'Hết hạn thanh toán', FAILED: 'Đã hết hạn', SUCCESS: 'Đã thanh toán' };
+
 const orderStatuses = {
     PENDING_SHIP: 'Chờ gửi hàng',
     SHIPPING: 'Đang giao',
@@ -706,7 +708,7 @@ export default function Profile() {
                                                <td className="py-3.5 text-right font-serif font-bold text-mahogany">{p.total_amount.toLocaleString('vi-VN')} đ</td>
                                                <td className="py-3.5 text-center">
                                                     <span className={`text-[9px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-sm border ${p.is_invoice && p.status === 'PENDING' ? 'border-red-300 text-red-600 bg-red-50' : p.status === 'DISPUTED' ? 'border-amber-300 text-amber-700 bg-amber-50' : p.status === 'REFUNDED' ? 'border-blue-300 text-blue-700 bg-blue-50' : 'border-borderline text-charcoal bg-parchment'}`}>
-                                                        {p.is_invoice ? (p.status === 'PENDING' ? 'CHỜ THANH TOÁN' : p.status) : (orderStatuses[p.status] || p.status)}
+                                                        {p.is_invoice ? (invoiceStatuses[p.status] || p.status) : (orderStatuses[p.status] || p.status)}
                                                     </span>
                                                </td>
                                                <td className="py-3.5 text-center">

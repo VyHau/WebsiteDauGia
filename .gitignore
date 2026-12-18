@@ -40,5 +40,7 @@ Thumbs.db
 scratch_*.py
 check_enum.py
 
-
+# Local uploads and Firebase credentials
+/backend/uploads/
+/uploads/
 **/firebase-admin.json

@@ -148,7 +148,7 @@ def decide(auction_id: str, payload: DecisionInput, admin: User = Depends(get_cu
     set_values = {
         "moderation_status": state, "moderated_at": datetime.now(timezone.utc), "moderated_by": str(admin.id),
         "moderation_reason": payload.reason.strip()}
-    if state == "APPROVED" and auction.get("start_time") and auction["start_time"] <= datetime.now(timezone.utc).replace(tzinfo=None):
+    if state == "APPROVED" and auction.get("start_time") and auction["start_time"] <= datetime.now():
         set_values["moderation_schedule_confirmation"] = True
     updated = db.auctions.update_one({"_id": auction_id, "moderation_version": auction.get("moderation_version", 0)}, {"$set": set_values})
     if not updated.modified_count:
