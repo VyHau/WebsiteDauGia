@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from app.core.database import Session
 from app.models.auction import Auction, Bid
 from app.models.user import User
 from app.models.enums import AuctionStatus
@@ -7,17 +7,28 @@ from app.core.redis import get_redis_client
 from app.core.websocket import manager
 from fastapi import HTTPException
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, timedelta
 
 redis_client = get_redis_client()
 
 def hide_user_name(full_name: str) -> str:
-    """Che tên người dùng để bảo vệ danh tính theo kiểu Shopee/Lazada"""
-    if not full_name: return "Ẩn Danh"
-    parts = full_name.split()
+    """Che tên người dùng để bảo vệ danh tính theo chuẩn sàn TMĐT (Shopee/Lazada)"""
+    if not full_name:
+        return "Ẩn danh"
+    name = str(full_name).strip()
+    if not name:
+        return "Ẩn danh"
+    parts = name.split()
     if len(parts) == 1:
-        return parts[0][0] + "***"
-    return parts[0][0] + "***" + parts[-1][-1] if len(parts[-1])>1 else parts[-1]
+        single = parts[0]
+        if len(single) <= 2:
+            return single[0] + "***"
+        return single[:2] + "***" + single[-1]
+
+    # Nhiều từ (VD: Trần Thị Đấu Giá -> Tr***á)
+    first_part = parts[0][:2] if len(parts[0]) >= 2 else parts[0]
+    last_char = parts[-1][-1]
+    return f"{first_part}***{last_char}"
 
 class BiddingService:
     @staticmethod
@@ -73,11 +84,20 @@ class BiddingService:
             redis_client.sadd(key_redis, user_id_str)
 
         # 3. Ghi giá mới xuống SQL & Update Giá
+        now = datetime.now()
+        
+        # Anti-sniping: Nếu có lượt trả giá trong 60 giây cuối cùng, tự động gia hạn thêm 60 giây
+        remaining_seconds = (auction.end_time - now).total_seconds()
+        extended = False
+        if 0 < remaining_seconds <= 60:
+            auction.end_time = auction.end_time + timedelta(seconds=60)
+            extended = True
+
         new_bid = Bid(
             user_id=current_user.id,
             auction_id=auction.id,
             bid_amount=bid_amount,
-            bid_time=datetime.now()
+            bid_time=now
         )
         db.add(new_bid)
         
@@ -87,9 +107,12 @@ class BiddingService:
         # 4. Bắn pháo sự kiện (Realtime)
         bid_packet = {
             "type": "new_bid",
+            "bidder_id": str(current_user.id),
             "bid_amount": float(bid_amount),
             "bidder_name": hide_user_name(current_user.full_name),
-            "bid_time": new_bid.bid_time.isoformat()
+            "bid_time": new_bid.bid_time.isoformat(),
+            "time_extended": extended,
+            "new_end_time": auction.end_time.isoformat() if extended else None
         }
         await manager.broadcast_bid(auction_id, bid_packet)
         return bid_packet

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from app.core.database import Session
 from app.api.dependencies import get_db, get_current_user
 from app.schemas.user import UserCreate, Token
 from app.models.user import Account, User

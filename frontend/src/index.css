@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,24 +6,92 @@
 
 @layer base {
   body {
-    @apply bg-parchment text-charcoal font-sans antialiased;
+    @apply bg-parchment text-charcoal font-sans antialiased selection:bg-gold-light selection:text-mahogany-deep;
   }
   h1, h2, h3, h4, h5, h6 {
-    @apply font-serif text-mahogany font-medium tracking-wide;
+    @apply font-serif text-charcoal font-medium tracking-tight;
   }
 }
 
 @layer components {
-    .btn-primary {
-        @apply bg-mahogany text-white px-6 py-2 rounded-sm uppercase tracking-wider text-sm font-semibold hover:bg-mahogany-dark transition duration-300;
+    .btn-luxury-gold {
+        @apply bg-gradient-to-r from-gold via-gold-bright to-gold text-mahogany-deep px-6 py-2.5 rounded-sm tracking-wider text-xs font-bold hover:brightness-105 active:scale-[0.99] transition-all duration-200 shadow-sm shadow-gold/20;
     }
-    .btn-outline {
-        @apply border border-mahogany text-mahogany px-6 py-2 rounded-sm uppercase tracking-wider text-sm font-semibold hover:bg-mahogany hover:text-white transition duration-300;
+    .btn-luxury-dark {
+        @apply bg-mahogany text-white px-6 py-2.5 rounded-sm tracking-wider text-xs font-semibold hover:bg-mahogany-dark active:scale-[0.99] transition-all duration-200 shadow-sm;
+    }
+    .btn-luxury-outline {
+        @apply border border-mahogany/30 text-charcoal px-6 py-2.5 rounded-sm tracking-wider text-xs font-semibold hover:border-mahogany hover:bg-mahogany hover:text-white active:scale-[0.99] transition-all duration-200;
+    }
+    .btn-luxury-gold-outline {
+        @apply border border-gold/60 text-gold-dark px-6 py-2.5 rounded-sm tracking-wider text-xs font-bold hover:bg-gold hover:text-mahogany-deep active:scale-[0.99] transition-all duration-200;
     }
     .input-luxury {
-        @apply w-full bg-transparent border-b border-borderline px-0 py-2 text-sm focus:outline-none focus:border-charcoal transition duration-300;
+        @apply w-full bg-white border border-borderline px-4 py-2.5 text-sm rounded-sm focus:outline-none focus:border-gold focus:ring-1 focus:ring-gold/30 transition-all duration-200 text-charcoal placeholder-muted/60;
     }
     .card-luxury {
-        @apply bg-white border border-borderline shadow-sm hover:shadow-md transition duration-300;
+        @apply bg-white border border-borderline shadow-luxury hover:shadow-luxury-lg hover:border-gold/40 transition-all duration-300;
+    }
+    .badge-live {
+        @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200;
+    }
+    .badge-pending {
+        @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold tracking-wider bg-amber-50 text-amber-800 border border-amber-200;
+    }
+    .badge-closed {
+        @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold tracking-wider bg-stone-100 text-stone-600 border border-stone-200;
+    }
+    .seal-stamp {
+        @apply border-2 border-seal text-seal font-serif font-bold tracking-wider rotate-[-6deg] inline-block px-3 py-1 text-[11px] rounded-sm shadow-sm select-none;
     }
 }
+
+/* Custom smooth scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF7F2;
+}
+::-webkit-scrollbar-thumb {
+  background: #D9D2C7;
+  border-radius: 3px;
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 25s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #C5A059;
+}
+
+@keyframes slideInRight {
+  0% { transform: translateX(115%); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes shrinkWidth {
+  0% { width: 100%; }
+  100% { width: 0%; }
+}
+
+.animate-shrink-5s {
+  animation: shrinkWidth 5s linear forwards;
+}
+

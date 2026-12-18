@@ -1,9 +1,6 @@
 import uuid
-from sqlalchemy import Column, String, ForeignKey, Boolean, Table, DateTime
 from datetime import datetime
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import relationship
-from .base import Base
+from .base import Base, Column, String, ForeignKey, Boolean, Table, DateTime, relationship, UUID
 
 user_notification = Table(
     'user_notification', Base.metadata,

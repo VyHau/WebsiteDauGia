@@ -1,8 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Boolean, Date, Integer, ForeignKey, Enum, Table
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import relationship
-from .base import Base
+from .base import Base, Column, String, Boolean, Date, Integer, ForeignKey, Enum, Table, relationship, UUID
 from .enums import UserVerificationStatus
 
 # Association table for Account and Role

@@ -7,10 +7,16 @@ ENV PYTHONUNBUFFERED 1
 
 COPY requirements.txt .
 
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev && \
+# Cài đặt các thư viện hệ thống cần thiết:
+# - gcc: build native extensions
+# - libgl1 + libglib2.0-0: OpenCV/PaddleOCR cần libGL.so.1 và libgthread
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc \
+        libgl1 \
+        libglib2.0-0 && \
     pip install --no-cache-dir -r requirements.txt && \
-    apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY . .
 

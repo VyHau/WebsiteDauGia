@@ -1,8 +1,7 @@
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, Session
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
-from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.user import User
 
