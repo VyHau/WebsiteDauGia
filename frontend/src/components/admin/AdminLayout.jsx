@@ -3,13 +3,14 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity, ArrowLeftRight, Bell, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardList, Fingerprint, Gavel, LayoutDashboard, LogOut, Menu, MessageSquareWarning,
-  Package, Percent, ReceiptText, Shield, ShoppingBag, Tags, Users, Wallet, X,
+  Package, Percent, ReceiptText, Shield, ShoppingBag, Tags, Users, Wallet, X, ShieldCheck,
 } from 'lucide-react';
 import client from '../../api/client';
 
 const groups = [
   { label: 'TỔNG QUAN', links: [{ to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
   { label: 'THỊ TRƯỜNG', links: [
+    { to: '/admin/moderation', label: 'Kiểm duyệt AI', icon: ShieldCheck },
     { to: '/admin/users', label: 'Người dùng', icon: Users },
     { to: '/admin/categories', label: 'Danh mục', icon: Tags },
     { to: '/admin/products', label: 'Vật phẩm', icon: Package },

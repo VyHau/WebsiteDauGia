@@ -276,6 +276,32 @@ def process_pending_auctions():
         ).all()
         
         for auction in pending_auctions:
+            moderation_status = getattr(auction, "moderation_status", None)
+            if getattr(auction, "moderation_schedule_confirmation", False):
+                continue
+            if moderation_status not in (None, "AUTO_APPROVED", "APPROVED"):
+                # Leave lifecycle untouched until an explicit moderation decision.
+                if not getattr(auction, "moderation_overdue_notified", False):
+                    from app.services.notification_service import send_notification
+                    from app.services.moderation.moderation_service import notify_admins
+                    send_notification(db, str(auction.user_id), "Phiên chưa được mở", "Phiên chưa được duyệt và đã đến giờ bắt đầu. Vui lòng liên hệ Admin để xác nhận lịch mới.", "auction_moderation", str(auction.id))
+                    notify_admins(str(auction.id), "Phiên chưa duyệt đã đến giờ bắt đầu", "Phiên vẫn bị giữ ở trạng thái chờ duyệt; liên hệ người bán để xác nhận lịch mới.")
+                    auction.moderation_overdue_notified = True
+                continue
+            if getattr(auction, "moderation_overdue_notified", False):
+                auction.moderation_schedule_confirmation = True
+                from app.services.notification_service import send_notification
+                send_notification(db, str(auction.user_id), "Xác nhận lịch đấu giá mới", "Phiên đã được duyệt nhưng giờ bắt đầu dự kiến đã qua. Hãy xác nhận lịch mới trong trang phiên đấu giá của bạn.", "auction_moderation", str(auction.id))
+                logger.info("Auction %s awaits seller schedule confirmation", auction.id)
+                continue
+            moderated_at = getattr(auction, "moderated_at", None)
+            start_time = auction.start_time
+            if moderated_at and start_time and moderated_at.replace(tzinfo=None) > start_time.replace(tzinfo=None):
+                auction.moderation_schedule_confirmation = True
+                auction.moderation_overdue_notified = True
+                from app.services.notification_service import send_notification
+                send_notification(db, str(auction.user_id), "Xác nhận lịch đấu giá mới", "Phiên được duyệt sau giờ bắt đầu dự kiến. Hãy chọn lịch mới trong trang phiên đấu giá.", "auction_moderation", str(auction.id))
+                continue
             auction.status = AuctionStatus.ACTIVE
             logger.info(f"Tự động MỞ PHIÊN {auction.id}: Đã đến giờ diễn ra (ACTIVE)!")
             
@@ -313,5 +339,13 @@ def start_scheduler():
         name='Scan and start pending auctions every minute',
         replace_existing=True
     )
+    def recover_moderation():
+        try:
+            from app.services.moderation.moderation_service import recover_stuck_moderation_jobs
+            recover_stuck_moderation_jobs()
+        except Exception as exc:
+            logger.warning("Moderation recovery scan failed (%s)", type(exc).__name__)
+    scheduler.add_job(recover_moderation, trigger=IntervalTrigger(minutes=2),
+                      id="moderation_recovery_job", name="Recover stuck moderation jobs", replace_existing=True)
     scheduler.start()
     logger.info("Chạy thành công APScheduler chạy ngầm 1-phút/lần.")

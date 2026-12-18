@@ -39,6 +39,7 @@ Giao diện dùng màu parchment, mahogany, champagne gold, Inter/Playfair Displ
 | Route | Tình trạng | Khả năng hiện có |
 | --- | --- | --- |
 | `/admin` | Đã triển khai | Tổng quan dữ liệu thật, khoảng thời gian 7/30/90/365 ngày, biểu đồ phí và đăng ký, trạng thái phiên, danh mục, bid mới |
+| `/admin/moderation` | Đã triển khai | Hàng chờ Gemini, tiêu chí đạt/không đạt/chưa rõ, quyết định Admin, lịch sử và cài đặt |
 | `/admin/users` | Đã triển khai | Tìm theo tên/username/email/số điện thoại/CCCD; lọc xác minh, trạng thái tài khoản, role; xem hồ sơ đã che CCCD; khóa/mở khóa có lý do |
 | `/admin/categories` | CRUD | Tìm, sắp xếp, phân trang; tạo/sửa; xóa khi chưa được sản phẩm tham chiếu; ghi audit |
 | `/admin/products` | Chỉ đọc | Danh sách có thumbnail, danh mục, tình trạng, trạng thái, số ảnh và chi tiết ảnh |
@@ -154,9 +155,28 @@ Audit log mới chưa bao quát mọi thao tác trong Customer API hoặc thay �
 - eKYC hiện chưa có trạng thái review riêng hoặc quy trình Admin approve/reject. API cũ tự chuyển `VERIFIED` sau khi trích xuất số CCCD và lưu ảnh/CCCD, trái mô tả trong `EKYC_GUIDE.md`; OCR/QR không xác minh được tính thật của giấy tờ. Dashboard chỉ rà soát dữ liệu đã lưu, không quyết định trạng thái eKYC.
 - Thông báo gửi đồng bộ theo từng user, giới hạn 1.000 người nhận/lần; chưa có draft, lịch gửi, retry queue hay delivery status.
 - Dashboard aggregate thực thi truy vấn MongoDB trực tiếp; dữ liệu lớn có thể cần thêm index hoặc pipeline tối ưu. Một số dữ liệu lịch sử thiếu timestamp nên biểu đồ không thể phục dựng.
-- APScheduler và cấu hình Celery hiện không được thay đổi; không chạy nhiều backend replica nếu không tránh các scheduler trùng lặp.
+- APScheduler vẫn chạy trong backend; Celery worker xử lý moderation và APScheduler quét job kiểm duyệt bị kẹt. Chỉ chạy một backend replica hoặc cấu hình leader lock để tránh scheduler trùng lặp.
 
 ## 8. Kiểm tra và nghiệm thu
+
+### Kiểm duyệt phiên đấu giá Gemini
+
+Admin dùng `/admin/moderation` để theo dõi queue, xem từng ảnh và tiêu chí Gemini (đạt/không đạt/chưa xác định), xem history, chạy lại khi ảnh còn hạn, hoặc phê duyệt/từ chối/yêu cầu sửa. Lý do bắt buộc với từ chối và yêu cầu sửa; quyết định được ghi trong `admin_audit_logs` và notification gửi người đăng. API được bảo vệ bằng `get_current_admin`.
+
+Thiết lập key trong `.env` ở thư mục gốc. UI không hiển thị giá trị key. Gemini Free Tier có điều khoản sử dụng dữ liệu; setting consent mặc định false và chỉ bật sau khi rà soát điều khoản, dùng dữ liệu demo được phép. Auto approval mặc định tắt; lỗi AI luôn chuyển chờ Admin. Chi tiết vận hành nằm trong [`GEMINI_MODERATION_GUIDE.md`](GEMINI_MODERATION_GUIDE.md).
+
+Chỉ auction có moderation `AUTO_APPROVED` hoặc `APPROVED` (cùng auction cũ chưa có trường này) được công khai. Scheduler giữ auction chưa duyệt ở trạng thái chờ. Auction đã quá giờ cần người bán xác nhận lịch mới sau khi được duyệt.
+
+### Kiểm thử moderation
+
+Khi có Python 3.11 và dependencies cài sẵn, chạy:
+
+```powershell
+cd backend
+python -m unittest discover -s tests -v
+```
+
+Mock tests kiểm tra schema/decision fail-closed. Kết nối thật chưa được kiểm thử cho tới khi API key Free Tier và consent hợp lệ được cấu hình. Không bật Auto Approval trước khi kiểm tra thủ công các trường hợp APPROVE, REVIEW, NEEDS_REVISION và lỗi/quota.
 
 Các lệnh đã chạy trong workspace:
 

@@ -32,6 +32,8 @@ The Curator là ứng dụng web đấu giá trực tuyến dành cho đồ cổ
 - Trích xuất số CCCD từ QR hoặc OCR trên ảnh mặt trước bằng ZXing-C++ và PaddleOCR.
 - Gửi một số thông báo cập nhật qua WebSocket.
 - Admin Dashboard tại `/admin` với số liệu tổng hợp từ MongoDB, danh sách phân trang và công cụ vận hành có phân quyền.
+- Gemini AI hỗ trợ kiểm duyệt văn bản/ảnh đấu giá qua Celery; mặc định chờ Admin duyệt, không tự động phê duyệt.
+- Customer theo dõi kết quả, chỉnh sửa và gửi lại phiên tại `/my-auctions`.
 
 ## Công nghệ
 
@@ -41,7 +43,7 @@ The Curator là ứng dụng web đấu giá trực tuyến dành cho đồ cổ
 | Backend | Python 3.11, FastAPI, Pydantic Settings, PyMongo |
 | Cơ sở dữ liệu | MongoDB 6.0 trong cấu hình Docker Compose |
 | Cache/message broker | Redis |
-| Tác vụ nền | Celery được cấu hình; APScheduler chạy một số tác vụ định kỳ trong backend |
+| Tác vụ nền | Celery/Redis xử lý moderation; APScheduler chạy các tác vụ đấu giá và quét khôi phục job |
 | eKYC | PaddleOCR, ZXing-C++, Pillow, OpenCV |
 | Xác thực PIN | Firebase Authentication phía client và Firebase Admin SDK phía backend |
 | Hạ tầng phát triển | Docker Compose |
@@ -163,6 +165,15 @@ Backend đọc thiết lập từ biến môi trường thông qua `backend/app/
 | `ADMIN_BOOTSTRAP_EMAIL` | Email Admin đầu tiên | Bắt buộc cùng các biến bootstrap khác |
 | `ADMIN_BOOTSTRAP_PHONE` | Số điện thoại Admin đầu tiên | Bắt buộc cùng các biến bootstrap khác |
 | `FRONTEND_URL` | URL giao diện | Mặc định `http://localhost:5173` |
+| `GEMINI_API_KEY` | Khóa Gemini backend/worker | Tùy chọn; không đưa vào frontend hoặc Git |
+| `GEMINI_MODEL` | Model kiểm duyệt | `gemini-3.5-flash-lite` |
+| `GEMINI_FREE_TIER_DATA_CONSENT` | Xác nhận điều khoản dữ liệu Free Tier | `false`; chỉ bật sau khi xem điều khoản và dùng dữ liệu được phép |
+| `AI_MODERATION_ENABLED` | Bật tác vụ kiểm duyệt | `true`; thiếu key/consent thì chuyển Admin review |
+| `AUTO_APPROVAL_ENABLED` | Tự động duyệt kết quả APPROVE | `false` mặc định |
+| `AI_MODERATION_TIMEOUT` | Timeout request Gemini (giây) | `60` |
+| `AI_MODERATION_MAX_RETRIES` | Số lần retry tối đa | `3` |
+| `AI_DAILY_REQUEST_LIMIT` | Giới hạn nội bộ mỗi ngày | `30`, không phải quota Google |
+| `AI_PER_MINUTE_REQUEST_LIMIT` | Giới hạn nội bộ mỗi phút | `5`, dùng chung Redis |
 
 Lưu ý: nếu chưa đặt `JWT_SECRET_KEY`, ứng dụng vẫn dùng giá trị mặc định cũ trong source. Không dùng giá trị đó cho môi trường triển khai.
 
@@ -176,6 +187,7 @@ Lưu ý: nếu chưa đặt `JWT_SECRET_KEY`, ứng dụng vẫn dùng giá tr�
 | `/ekyc` | eKYC | Tải ảnh CCCD để trích xuất/đăng ký xác minh |
 | `/auctions` | Danh sách | Duyệt và lọc phiên đấu giá |
 | `/auctions/create` | Tạo phiên | Đăng sản phẩm và thông tin phiên đấu giá |
+| `/my-auctions` | Phiên của tôi | Theo dõi moderation, sửa và gửi lại khi cần |
 | `/auctions/:id` | Chi tiết | Thông tin sản phẩm, đặt giá, lịch sử và cập nhật trực tiếp |
 | `/invoices/:invoice_id/checkout` | Thanh toán | Xem hóa đơn và thực hiện checkout |
 
@@ -207,6 +219,7 @@ Admin console có layout riêng, bảo vệ route frontend bằng `GET /auth/me`
 | Trang | Chức năng |
 | --- | --- |
 | `/admin` | Số liệu database: người dùng, xác minh, vật phẩm, phiên, GMV, phí nền tảng, đơn, khiếu nại; biểu đồ theo ngày và hoạt động gần đây |
+| `/admin/moderation` | Hàng chờ Gemini, criteria, quyết định Admin, lịch sử và cài đặt |
 | `/admin/users` | Tìm/lọc/phân trang hồ sơ; khóa/mở khóa tài khoản có lý do; thông tin CCCD được che |
 | `/admin/categories` | Tạo, sửa, tìm, phân trang và xóa danh mục khi chưa có vật phẩm tham chiếu |
 | `/admin/products`, `/admin/auctions`, `/admin/bids` | Xem, tìm, lọc, sắp xếp, phân trang và chi tiết vật phẩm/phiên/lịch sử bid |
@@ -263,7 +276,7 @@ Khi khởi động, `init_db()` tạo index, danh mục, cấu hình phí và va
 
 - Backend khởi chạy APScheduler trong vòng đời FastAPI. Cứ mỗi phút, scheduler quét phiên đến giờ bắt đầu, phiên đã kết thúc và hóa đơn hết hạn.
 - WebSocket của phiên đấu giá được mở tại `ws://<host>:8000/auctions/ws/{auction_id}`. Backend cũng sử dụng lớp quản lý kết nối để phát thông báo/biến động phiên.
-- Celery được cấu hình dùng Redis làm broker và result backend; Docker Compose chạy worker. Luồng quét phiên hiện thấy trong `auction_closer.py` được đăng ký bởi APScheduler của backend.
+- Celery dùng Redis làm broker/result backend và xử lý moderation; APScheduler trong `auction_closer.py` quản lý vòng đời đấu giá và quét job moderation bị kẹt.
 
 ## Cấu trúc thư mục
 
@@ -296,6 +309,7 @@ Khi khởi động, `init_db()` tạo index, danh mục, cấu hình phí và va
 ## Tài liệu liên quan
 
 - [`ADMIN_GUIDE.md`](ADMIN_GUIDE.md): kiến trúc, route, API, tạo tài khoản quản trị, thao tác và trạng thái kiểm thử của Admin Dashboard.
+- [`GEMINI_MODERATION_GUIDE.md`](GEMINI_MODERATION_GUIDE.md): kiến trúc, cấu hình Gemini, queue, API, privacy, free-tier và kiểm thử moderation.
 - [`EKYC_GUIDE.md`](EKYC_GUIDE.md): hướng dẫn luồng eKYC và cách chạy OCR; nội dung cần được cập nhật để khớp với mã hiện tại (xem lưu ý bên dưới).
 - [`CHUONG_3_UNG_DUNG_NOSQL.md`](CHUONG_3_UNG_DUNG_NOSQL.md): tài liệu chương về ứng dụng NoSQL, truy vấn và thiết kế dữ liệu.
 
@@ -306,6 +320,6 @@ Khi khởi động, `init_db()` tạo index, danh mục, cấu hình phí và va
 - **Firebase:** thiết lập PIN cần Firebase ID token và backend service account `firebase-admin.json`. File service account không có sẵn trong repository; cần cấu hình an toàn nếu dùng tính năng này.
 - **Cấu hình bảo mật:** thay khóa JWT mặc định, cấu hình CORS theo domain cần dùng, không commit API key hoặc credential Firebase. CORS hiện mở cho mọi origin.
 - **eKYC OCR:** OCR/QR chỉ hỗ trợ trích xuất dữ liệu, có thể đọc sai hoặc không đọc được ảnh; bản thân việc đọc được CCCD không xác thực tính thật của giấy tờ.
-- **Celery:** worker và broker đã được cấu hình, nhưng các tác vụ định kỳ được thấy trong mã hiện do APScheduler chạy trong tiến trình backend.
+- **Celery/APScheduler:** moderation chạy bất đồng bộ trong Celery worker; lifecycle đấu giá chạy APScheduler trong backend. Tránh nhiều backend replica nếu chưa có leader lock cho scheduler.
 - **Tài liệu NoSQL:** `CHUONG_3_UNG_DUNG_NOSQL.md` có một số ví dụ/kịch bản học thuật không nhất thiết phản ánh schema hoặc cấu hình thực tế của ứng dụng. Tham khảo mã nguồn backend để biết hành vi hiện hành.
 

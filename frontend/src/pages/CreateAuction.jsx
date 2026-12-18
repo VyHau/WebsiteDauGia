@@ -97,8 +97,8 @@ export default function CreateAuction() {
              const res = await client.post('/auctions/create-auction', data, {
                  headers: { 'Content-Type': 'multipart/form-data' }
              });
-             alert("Lên sàn thành công!");
-             navigate(`/auctions/${res.data.auction_id}`);
+             alert("Phiên đấu giá đã được gửi thành công và đang chờ Gemini AI kiểm duyệt.");
+             navigate('/my-auctions');
         } catch (error) {
              console.error("Lỗi tạo phiên:", error);
              let msg = "Lỗi tạo phiên";
