@@ -237,7 +237,8 @@ class RelationshipProperty:
         # Many-to-Many via Secondary Table
         if self.secondary is not None:
             sec_table = self.secondary
-            sec_name = getattr(sec_table, "name", str(sec_table))
+            raw_sec_name = getattr(sec_table, "name", str(sec_table))
+            sec_name = MongoModel.resolve_collection_name(raw_sec_name)
             owner_col = f"{self.owner.__tablename__}_id"
             target_col = f"{target_cls.__tablename__}_id"
             
@@ -273,7 +274,8 @@ class RelationshipList(list):
         from app.core.database import get_mongo_db
         db = get_mongo_db()
         if self.rel_prop.secondary is not None:
-            sec_name = getattr(self.rel_prop.secondary, "name", str(self.rel_prop.secondary))
+            raw_sec_name = getattr(self.rel_prop.secondary, "name", str(self.rel_prop.secondary))
+            sec_name = MongoModel.resolve_collection_name(raw_sec_name)
             owner_col = f"{self.rel_prop.owner.__tablename__}_id"
             target_cls = self.rel_prop._resolve_target()
             target_col = f"{target_cls.__tablename__}_id"
@@ -381,33 +383,38 @@ class MongoModel(metaclass=MongoModelMeta):
         for k, v in kwargs.items():
             setattr(self, k, v)
 
+    _COLLECTION_MAPPING = {
+        "account": "accounts",
+        "account_role": "account_roles",
+        "address": "addresses",
+        "auction": "auctions",
+        "auction_record": "auction_records",
+        "bid": "bids",
+        "category": "categories",
+        "dispute": "disputes",
+        "fee_config": "fee_configs",
+        "image": "images",
+        "notification": "notifications",
+        "order": "orders",
+        "permission": "permissions",
+        "product": "products",
+        "reputation_history": "reputation_histories",
+        "role": "roles",
+        "role_permission": "role_permissions",
+        "user": "users",
+        "user_notification": "user_notifications",
+        "wallet": "wallets",
+        "wallet_transaction": "wallet_transactions",
+    }
+
+    @classmethod
+    def resolve_collection_name(cls, name: str) -> str:
+        return cls._COLLECTION_MAPPING.get(name, f"{name}s")
+
     @classmethod
     def get_collection_name(cls) -> str:
         name = getattr(cls, "__tablename__", cls.__name__.lower())
-        collection_mapping = {
-            "account": "accounts",
-            "account_role": "account_roles",
-            "address": "addresses",
-            "auction": "auctions",
-            "auction_record": "auction_records",
-            "bid": "bids",
-            "category": "categories",
-            "dispute": "disputes",
-            "fee_config": "fee_configs",
-            "image": "images",
-            "notification": "notifications",
-            "order": "orders",
-            "permission": "permissions",
-            "product": "products",
-            "reputation_history": "reputation_histories",
-            "role": "roles",
-            "role_permission": "role_permissions",
-            "user": "users",
-            "user_notification": "user_notifications",
-            "wallet": "wallets",
-            "wallet_transaction": "wallet_transactions"
-        }
-        return collection_mapping.get(name, f"{name}s")
+        return cls.resolve_collection_name(name)
 
     @property
     def id(self):
