@@ -1,7 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.database import Session
 from app.api.dependencies import get_db, get_current_user
-from app.schemas.user import UserCreate, Token
+from app.schemas.user import (
+    UserCreate,
+    Token,
+    ForgotPasswordEmailRequest,
+    VerifyResetOtpRequest,
+    ResetPasswordRequest,
+)
+from app.services.password_reset_service import (
+    issue_password_reset_otp,
+    verify_password_reset_otp,
+    complete_password_reset,
+)
 from app.models.user import Account, User
 from app.models.financial import Wallet
 from app.models.enums import UserVerificationStatus, WalletType
@@ -75,6 +86,26 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         data={"sub": account.username, "user_id": user_id}
     )
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/forgot-password/request-otp")
+def forgot_password_request_otp(payload: ForgotPasswordEmailRequest, db: Session = Depends(get_db)):
+    return issue_password_reset_otp(db, payload.email, is_resend=False)
+
+
+@router.post("/forgot-password/resend-otp")
+def forgot_password_resend_otp(payload: ForgotPasswordEmailRequest, db: Session = Depends(get_db)):
+    return issue_password_reset_otp(db, payload.email, is_resend=True)
+
+
+@router.post("/forgot-password/verify-otp")
+def forgot_password_verify_otp(payload: VerifyResetOtpRequest):
+    return verify_password_reset_otp(payload.email, payload.otp)
+
+
+@router.post("/forgot-password/reset")
+def forgot_password_reset(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    return complete_password_reset(db, payload.email, payload.reset_token, payload.new_password)
 
 @router.get("/me")
 def get_my_profile(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):

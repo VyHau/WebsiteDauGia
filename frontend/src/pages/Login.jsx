@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import client from '../api/client';
 
 export default function Login() {
@@ -110,7 +110,17 @@ export default function Login() {
                         </>
                      )}
                      <div>
-                         <label className="block text-[10px] uppercase font-bold tracking-widest text-muted mb-1.5">Mật khẩu bảo mật</label>
+                         <div className="flex items-center justify-between mb-1.5">
+                             <label className="block text-[10px] uppercase font-bold tracking-widest text-muted">Mật khẩu bảo mật</label>
+                             {isLogin && (
+                                 <Link
+                                     to="/forgot-password"
+                                     className="text-[11px] font-semibold text-gold-dark hover:underline"
+                                 >
+                                     Quên mật khẩu?
+                                 </Link>
+                             )}
+                         </div>
                          <input 
                              type="password" 
                              name="password" 

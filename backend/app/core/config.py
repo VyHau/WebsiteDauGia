@@ -11,6 +11,12 @@ class Settings(BaseSettings):
 
     FPTAI_API_KEY: Optional[str] = None
     IMGBB_API_KEY: Optional[str] = None
+
+    # Mailtrap (Gửi email OTP quên mật khẩu)
+    MAILTRAP_API_KEY: Optional[str] = None
+    MAILTRAP_INBOX_ID: Optional[str] = None  # Điền nếu dùng Mailtrap Email Sandbox; để trống nếu dùng Live Sending API
+    MAILTRAP_FROM_EMAIL: str = "hello@demomailtrap.co"
+    MAILTRAP_FROM_NAME: str = "The Curator Auction House"
     
     ESCROW_SYSTEM_ID: str = ""
     ADMIN_SYSTEM_ID: str = ""
@@ -19,7 +25,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
 
     class Config:
-        env_file = ".env"
+        env_file = (".env", "../.env")
         extra = "ignore" # Cho phép lờ đi các biến rác trong môi trường
 
 settings = Settings()
