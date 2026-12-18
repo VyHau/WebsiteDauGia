@@ -9,6 +9,10 @@ from app.services.ekyc_service import EkycService
 from typing import List, Optional
 from datetime import datetime, timezone
 import asyncio
+import os
+import uuid
+from urllib.parse import urlparse
+import httpx
 from uuid import UUID
 from decimal import Decimal
 from pydantic import BaseModel
@@ -33,15 +37,43 @@ router = APIRouter(prefix="/auctions", tags=["auctions"])
 @router.get("/my")
 def get_my_auctions(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     auctions = db.query(Auction).filter(Auction.user_id == str(current_user.id)).order_by(Auction.start_time.desc()).limit(100).all()
-    return [{"id": str(item.id), "product_name": item.product.name if item.product else "",
-             "description": item.product.description if item.product else "",
-             "category_id": item.product.category_id if item.product else "",
-             "moderation_status": getattr(item, "moderation_status", "APPROVED"),
-             "moderation_reason": getattr(item, "moderation_reason", ""),
-             "moderation_recommendations": getattr(item, "moderation_recommendations", []),
-             "moderation_schedule_confirmation": getattr(item, "moderation_schedule_confirmation", False),
-             "status": item.status.value if item.status else "", "start_time": str(item.start_time),
-             "end_time": str(item.end_time)} for item in auctions]
+    results = []
+    for item in auctions:
+        product = item.product
+        images = []
+        if product:
+            raw_images = db.query(Image).filter(Image.product_id == str(product.id)).order_by(Image.is_cover.desc()).all()
+            images = [{"id": str(img.id), "url": img.file_url, "is_cover": bool(img.is_cover)} for img in raw_images]
+        results.append({
+            "id": str(item.id),
+            "product_name": product.name if product else "",
+            "description": product.description if product else "",
+            "category_id": str(product.category_id) if product and product.category_id else "",
+            "images": images,
+            "moderation_status": getattr(item, "moderation_status", "APPROVED"),
+            "moderation_reason": getattr(item, "moderation_reason", ""),
+            "moderation_recommendations": getattr(item, "moderation_recommendations", []),
+            "moderation_schedule_confirmation": getattr(item, "moderation_schedule_confirmation", False),
+            "status": item.status.value if item.status else "",
+            "start_time": str(item.start_time),
+            "end_time": str(item.end_time),
+        })
+    return results
+
+
+async def _load_existing_image_bytes(file_url: str) -> bytes:
+    parsed = urlparse(file_url or "")
+    if parsed.path.startswith("/uploads/"):
+        local_path = os.path.join("uploads", os.path.basename(parsed.path))
+        if os.path.isfile(local_path):
+            with open(local_path, "rb") as f:
+                return f.read(settings.AI_MAX_IMAGE_BYTES + 1)
+    if parsed.scheme in ("http", "https"):
+        async with httpx.AsyncClient(timeout=15.0) as http_client:
+            resp = await http_client.get(file_url)
+            resp.raise_for_status()
+            return resp.content[: settings.AI_MAX_IMAGE_BYTES + 1]
+    raise ValueError("Không thể đọc ảnh hiện tại")
 
 
 @router.post("/my/{auction_id}/resubmit")
@@ -50,7 +82,8 @@ async def resubmit_auction(
     name: str = Form(...),
     description: str = Form(""),
     category_id: str = Form(...),
-    files: List[UploadFile] = File(...),
+    keep_image_ids: List[str] = Form(default=[]),
+    files: List[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -61,16 +94,40 @@ async def resubmit_auction(
         raise HTTPException(409, "Chỉ phiên đang chờ xử lý hoặc cần chỉnh sửa mới được gửi lại")
     if not name.strip():
         raise HTTPException(400, "Tên vật phẩm không được để trống")
-    if not files or len(files) > settings.AI_MAX_IMAGES:
-        raise HTTPException(400, f"Cần tải từ 1 đến {settings.AI_MAX_IMAGES} ảnh mới")
+
     category = db.query(Category).filter(Category.id == category_id.strip()).first()
     if not category:
         raise HTTPException(400, "Danh mục không hợp lệ")
+
+    product = db.query(Product).filter(Product.id == auction.product_id).first()
+    if not product:
+        raise HTTPException(404, "Không tìm thấy vật phẩm")
+
+    existing_images = db.query(Image).filter(Image.product_id == str(product.id)).order_by(Image.is_cover.desc()).all()
+    keep_id_set = {kid.strip() for item in keep_image_ids for kid in item.split(",") if kid.strip()}
+    kept_images = [img for img in existing_images if str(img.id) in keep_id_set]
+    removed_images = [img for img in existing_images if str(img.id) not in keep_id_set]
+    valid_uploads = [f for f in (files or []) if getattr(f, "filename", None)]
+
+    total_count = len(kept_images) + len(valid_uploads)
+    if total_count < 1 or total_count > settings.AI_MAX_IMAGES:
+        raise HTTPException(400, f"Cần giữ lại hoặc tải lên từ 1 đến {settings.AI_MAX_IMAGES} ảnh")
+
     image_payloads = []
     total_image_bytes = 0
-    urls = []
+    new_urls = []
     try:
-        for idx, upload in enumerate(files):
+        for img in kept_images:
+            raw = await _load_existing_image_bytes(img.file_url)
+            if len(raw) > settings.AI_MAX_IMAGE_BYTES:
+                raise HTTPException(400, "Ảnh hiện tại vượt quá 5 MB")
+            clean, _ = normalize_image(raw)
+            total_image_bytes += len(clean)
+            if total_image_bytes > settings.AI_MAX_TOTAL_IMAGE_BYTES:
+                raise HTTPException(400, "Tổng dung lượng ảnh sau xử lý không được vượt quá 15 MB")
+            image_payloads.append(clean)
+
+        for idx, upload in enumerate(valid_uploads):
             raw = await upload.read(settings.AI_MAX_IMAGE_BYTES + 1)
             if len(raw) > settings.AI_MAX_IMAGE_BYTES or upload.content_type not in ("image/jpeg", "image/png", "image/webp"):
                 raise HTTPException(400, "Ảnh phải là JPEG, PNG hoặc WebP và không vượt quá 5 MB")
@@ -81,19 +138,24 @@ async def resubmit_auction(
             if total_image_bytes > settings.AI_MAX_TOTAL_IMAGE_BYTES:
                 raise HTTPException(400, "Tổng dung lượng ảnh sau xử lý không được vượt quá 15 MB")
             image_payloads.append(clean)
-            urls.append(await EkycService.upload_image(clean, f"auction_image_{idx}.jpg"))
+            unique_name = f"prod_{uuid.uuid4().hex[:12]}_{idx}.jpg"
+            new_urls.append(await EkycService.upload_image(clean, unique_name))
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(400, "Một trong các ảnh không hợp lệ")
-    product = auction.product
+        raise HTTPException(400, "Một trong các ảnh không hợp lệ hoặc không thể đọc lại ảnh cũ")
+
     product.name = name.strip()
     product.description = description.strip()
     product.category_id = category_id.strip()
-    for old in list(product.images):
+
+    for old in removed_images:
         db.delete(old)
-    for idx, url in enumerate(urls):
-        db.add(Image(product_id=product.id, file_url=url, is_cover=(idx == 0)))
+    for idx, img in enumerate(kept_images):
+        img.is_cover = (idx == 0)
+    for idx, url in enumerate(new_urls):
+        db.add(Image(product_id=product.id, file_url=url, is_cover=(len(kept_images) == 0 and idx == 0)))
+
     db.commit()
     queue_moderation(auction, product, image_payloads)
     return {"auction_id": auction_id, "moderation_status": "PENDING", "message": "Đã gửi lại để kiểm duyệt"}
