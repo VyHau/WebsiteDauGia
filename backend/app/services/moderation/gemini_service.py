@@ -65,6 +65,51 @@ def _strip_additional_properties(schema):
     return schema
 
 
+_FALLBACK_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.6-flash",
+)
+
+
+def _candidate_models() -> List[str]:
+    primary = (settings.GEMINI_MODEL or "gemini-3.5-flash-lite").strip()
+    seen = []
+    for name in (primary, *_FALLBACK_MODELS):
+        if name and name not in seen:
+            seen.append(name)
+    return seen
+
+
+def _is_model_unavailable_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    text = str(exc).lower()
+    return code in (404, 429, 500, 502, 503, 504) or any(
+        mark in text for mark in ("unavailable", "high demand", "resource_exhausted", "overloaded", "not found")
+    )
+
+
+def _generate_with_fallback(client: genai.Client, contents, config: types.GenerateContentConfig):
+    last_exc = None
+    candidates = _candidate_models()
+    for idx, model_name in enumerate(candidates):
+        try:
+            return client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            last_exc = exc
+            if idx < len(candidates) - 1 and _is_model_unavailable_error(exc):
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+
+
 def _needs_vietnamese_translation(items: List[str]) -> bool:
     for text in items or []:
         cleaned = (text or "").strip()
@@ -108,10 +153,10 @@ def _ensure_vietnamese_result(
         f"{payload.model_dump_json()}"
     )
     try:
-        tr_resp = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=[prompt],
-            config=types.GenerateContentConfig(
+        tr_resp = _generate_with_fallback(
+            client,
+            [prompt],
+            types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_schema=schema,
                 temperature=0,
@@ -142,10 +187,10 @@ def moderate_item(name: str, description: str, category: str, images: List[bytes
     contents = [prompt]
     contents.extend(types.Part.from_bytes(data=img, mime_type="image/jpeg") for img in images)
     response_schema = _strip_additional_properties(GeminiModerationResult.model_json_schema())
-    response = client.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
+    response = _generate_with_fallback(
+        client,
+        contents,
+        types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION,
             response_mime_type="application/json",
             response_schema=response_schema,

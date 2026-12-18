@@ -121,6 +121,27 @@ class GeminiProviderMockTests(unittest.TestCase):
         self.assertEqual(parsed.reasons, ["Hình ảnh hiển thị đồng hồ thay vì bình gốm."])
         self.assertEqual(parsed.recommendations, ["Vui lòng tải lên hình ảnh của bình gốm."])
 
+    def test_falls_back_to_next_model_when_primary_returns_503(self):
+        from app.services.moderation import gemini_service
+
+        class Models:
+            def __init__(self):
+                self.models_tried = []
+
+            def generate_content(self, **kwargs):
+                self.models_tried.append(kwargs["model"])
+                if len(self.models_tried) == 1:
+                    raise RuntimeError("503 UNAVAILABLE. high demand")
+                return type("Response", (), {"text": result().model_dump_json()})()
+
+        models = Models()
+        with patch.object(gemini_service.settings, "GEMINI_API_KEY", "unit-test-key"), \
+             patch.object(gemini_service.settings, "GEMINI_MODEL", "gemini-3.5-flash-lite"), \
+             patch.object(gemini_service.genai, "Client", return_value=type("Client", (), {"models": models})()):
+            parsed = gemini_service.moderate_item("Bình gốm", "Mô tả", "Đồ cổ", [self.image_bytes()])
+        self.assertEqual(parsed.decision, "APPROVE")
+        self.assertEqual(models.models_tried, ["gemini-3.5-flash-lite", "gemini-3.5-flash"])
+
 
 if __name__ == "__main__":
     unittest.main()
