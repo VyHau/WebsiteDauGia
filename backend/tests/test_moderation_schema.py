@@ -88,6 +88,39 @@ class GeminiProviderMockTests(unittest.TestCase):
         self.assertEqual(mime, "image/jpeg")
         self.assertEqual(Image.open(BytesIO(normalized)).format, "JPEG")
 
+    def test_english_moderation_text_is_translated_to_vietnamese(self):
+        from app.services.moderation import gemini_service
+
+        en_payload = result(
+            decision="NEEDS_REVISION",
+            violations=["IMAGE_DESCRIPTION_MISMATCH"],
+            reasons=["The image shows a watch instead of a vase."],
+            recommendations=["Please upload photos of the vase."],
+        ).model_dump_json()
+        vi_payload = (
+            '{"violations": ["Hình ảnh chưa khớp với mô tả vật phẩm"], '
+            '"reasons": ["Hình ảnh hiển thị đồng hồ thay vì bình gốm."], '
+            '"recommendations": ["Vui lòng tải lên hình ảnh của bình gốm."]}'
+        )
+
+        class Models:
+            def __init__(self):
+                self.calls = 0
+
+            def generate_content(self, **kwargs):
+                self.calls += 1
+                text = en_payload if self.calls == 1 else vi_payload
+                return type("Response", (), {"text": text})()
+
+        models = Models()
+        with patch.object(gemini_service.settings, "GEMINI_API_KEY", "unit-test-key"), \
+             patch.object(gemini_service.genai, "Client", return_value=type("Client", (), {"models": models})()):
+            parsed = gemini_service.moderate_item("Bình gốm", "Mô tả bình gốm", "Đồ cổ", [self.image_bytes()])
+        self.assertEqual(models.calls, 2)
+        self.assertEqual(parsed.violations, ["Hình ảnh chưa khớp với mô tả vật phẩm"])
+        self.assertEqual(parsed.reasons, ["Hình ảnh hiển thị đồng hồ thay vì bình gốm."])
+        self.assertEqual(parsed.recommendations, ["Vui lòng tải lên hình ảnh của bình gốm."])
+
 
 if __name__ == "__main__":
     unittest.main()

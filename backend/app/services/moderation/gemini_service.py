@@ -1,12 +1,39 @@
+import re
 from io import BytesIO
 from typing import List, Tuple
 
 from PIL import Image, ImageOps
 from google import genai
 from google.genai import types
+from pydantic import BaseModel
 
 from app.core.config import settings
 from app.schemas.moderation import GeminiModerationResult
+
+_VIETNAMESE_DIACRITIC_RE = re.compile(
+    r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
+    r"ÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]"
+)
+
+_KNOWN_VIOLATION_MAP = {
+    "IMAGE_DESCRIPTION_MISMATCH": "Hình ảnh chưa khớp với mô tả vật phẩm",
+    "IMAGE_MISMATCH": "Hình ảnh chưa khớp với thông tin sản phẩm",
+    "CATEGORY_MISMATCH": "Danh mục sản phẩm chưa phù hợp",
+    "LOW_IMAGE_QUALITY": "Chất lượng hình ảnh chưa đạt yêu cầu",
+    "INCOMPLETE_DESCRIPTION": "Mô tả sản phẩm còn thiếu thông tin",
+    "INAPPROPRIATE_CONTENT": "Nội dung có yếu tố không phù hợp",
+    "SPAM": "Nội dung mang tính spam hoặc quảng cáo lạc đề",
+    "SUSPECTED_FRAUD": "Phát hiện dấu hiệu nghi ngờ lừa đảo",
+    "VIOLENCE": "Hình ảnh có yếu tố bạo lực",
+    "PROHIBITED_ITEM": "Nghi ngờ thuộc danh mục mặt hàng bị cấm",
+    "INCONSISTENT_IMAGES": "Các hình ảnh chưa nhất quán cùng một vật phẩm",
+}
+
+
+class _TranslatedTexts(BaseModel):
+    violations: List[str]
+    reasons: List[str]
+    recommendations: List[str]
 
 SYSTEM_INSTRUCTION = """Bạn là hệ thống tự động xét duyệt nội dung vật phẩm đấu giá của The Curator.
 Đánh giá tên, mô tả, danh mục và toàn bộ ảnh chỉ theo chính sách nội dung. Phát hiện nội dung phản cảm, spam, dấu hiệu lừa đảo trong nội dung, dấu hiệu mặt hàng bị cấm, ảnh không liên quan/không khớp, chất lượng ảnh kém, mô tả thiếu và mâu thuẫn.
@@ -38,6 +65,71 @@ def _strip_additional_properties(schema):
     return schema
 
 
+def _needs_vietnamese_translation(items: List[str]) -> bool:
+    for text in items or []:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            continue
+        if cleaned in _KNOWN_VIOLATION_MAP:
+            continue
+        # If there are Latin letters and no Vietnamese diacritics, treat as non-Vietnamese
+        if re.search(r"[A-Za-z]{2,}", cleaned) and not _VIETNAMESE_DIACRITIC_RE.search(cleaned):
+            return True
+    return False
+
+
+def _ensure_vietnamese_result(
+    client: genai.Client,
+    result: GeminiModerationResult,
+    timeout_seconds: int,
+) -> GeminiModerationResult:
+    result.violations = [
+        _KNOWN_VIOLATION_MAP.get(v.strip(), v)
+        for v in result.violations
+        if v and v.strip()
+    ]
+    needs_translate = (
+        _needs_vietnamese_translation(result.violations)
+        or _needs_vietnamese_translation(result.reasons)
+        or _needs_vietnamese_translation(result.recommendations)
+    )
+    if not needs_translate:
+        return result
+
+    schema = _strip_additional_properties(_TranslatedTexts.model_json_schema())
+    payload = _TranslatedTexts(
+        violations=result.violations,
+        reasons=result.reasons,
+        recommendations=result.recommendations,
+    )
+    prompt = (
+        "Dịch toàn bộ các chuỗi trong JSON sau sang tiếng Việt tự nhiên, rõ ràng cho người bán và quản trị viên sàn đấu giá. "
+        "Giữ nguyên số lượng phần tử trong từng mảng và không giữ nguyên mã lỗi tiếng Anh.\n"
+        f"{payload.model_dump_json()}"
+    )
+    try:
+        tr_resp = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=[prompt],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=schema,
+                temperature=0,
+            ),
+        )
+        if tr_resp.text:
+            translated = _TranslatedTexts.model_validate_json(tr_resp.text)
+            if len(translated.violations) == len(result.violations):
+                result.violations = translated.violations
+            if len(translated.reasons) == len(result.reasons):
+                result.reasons = translated.reasons
+            if len(translated.recommendations) == len(result.recommendations):
+                result.recommendations = translated.recommendations
+    except Exception:
+        pass
+    return result
+
+
 def moderate_item(name: str, description: str, category: str, images: List[bytes], timeout_seconds: int = None):
     if not settings.GEMINI_API_KEY:
         raise RuntimeError("Gemini API chưa được cấu hình")
@@ -62,4 +154,5 @@ def moderate_item(name: str, description: str, category: str, images: List[bytes
     )
     if not response.text:
         raise ValueError("Gemini không trả JSON")
-    return GeminiModerationResult.model_validate_json(response.text)
+    parsed = GeminiModerationResult.model_validate_json(response.text)
+    return _ensure_vietnamese_result(client, parsed, timeout)
