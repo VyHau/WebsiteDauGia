@@ -3,9 +3,9 @@ import { RefreshCw, Upload, AlertCircle, Clock3 } from 'lucide-react';
 import client from '../api/client';
 
 const labels = {
-  PENDING: 'Đang chờ kiểm duyệt', PROCESSING: 'AI đang kiểm duyệt', AUTO_APPROVED: 'Đã được tự động phê duyệt',
-  PENDING_REVIEW: 'Đang chờ Admin kiểm duyệt', APPROVED: 'Đã được Admin phê duyệt',
-  NEEDS_REVISION: 'Cần chỉnh sửa', REJECTED: 'Không được phê duyệt',
+  PENDING: 'Đang chờ duyệt', PROCESSING: 'Đang tự động xét duyệt', AUTO_APPROVED: 'Đã duyệt (Tự động)',
+  PENDING_REVIEW: 'Đang chờ Admin duyệt', APPROVED: 'Đã duyệt',
+  NEEDS_REVISION: 'Cần chỉnh sửa', REJECTED: 'Từ chối',
 };
 
 export default function MyAuctions() {
@@ -19,7 +19,7 @@ export default function MyAuctions() {
   const [error, setError] = useState('');
 
   const refresh = () => client.get('/auctions/my').then(r => setItems(r.data)).catch(() => setError('Không tải được danh sách phiên đấu giá.'));
-  useEffect(() => { refresh(); client.get('/auctions/categories').then(r => setCategories(r.data)).catch(() => {}); }, []);
+  useEffect(() => { refresh(); client.get('/auctions/categories').then(r => setCategories(r.data)).catch(() => { }); }, []);
 
   const beginEdit = item => {
     setEditing(item.id); setError(''); setFiles([]);

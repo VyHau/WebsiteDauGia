@@ -99,12 +99,12 @@ def moderate_auction(self, moderation_id: str):
         if not changed.modified_count:
             return {"status": "stale"}
         if status == "NEEDS_REVISION":
-            notify_seller(record["auction_id"], "Vui lòng chỉnh sửa phiên đấu giá", "Gemini đề xuất cập nhật nội dung hoặc hình ảnh trước khi gửi duyệt lại.")
+            notify_seller(record["auction_id"], "Vui lòng chỉnh sửa phiên đấu giá", "Hệ thống tự động xét duyệt đề xuất cập nhật nội dung hoặc hình ảnh trước khi gửi duyệt lại.")
         elif status == "AUTO_APPROVED":
-            notify_seller(record["auction_id"], "Phiên đấu giá đã được tự động duyệt", "Phiên của bạn đã sẵn sàng theo lịch đã chọn.")
+            notify_seller(record["auction_id"], "Phiên đấu giá đã được tự động duyệt", "Phiên của bạn đã đạt yêu cầu xét duyệt và sẵn sàng theo lịch đã chọn.")
         else:
-            _notify_admins(record["auction_id"], "Phiên đấu giá chờ Admin duyệt", "Gemini đã hoàn tất đánh giá; vui lòng xem kết quả.")
-            notify_seller(record["auction_id"], "Phiên đang chờ Admin kiểm duyệt", "Phiên chưa được công khai. Admin sẽ xem kết quả Gemini trước khi quyết định.")
+            _notify_admins(record["auction_id"], "Phiên đấu giá chờ Admin duyệt", "Hệ thống tự động xét duyệt đã hoàn tất đánh giá; vui lòng xem kết quả.")
+            notify_seller(record["auction_id"], "Phiên đang chờ Admin kiểm duyệt", "Phiên chưa được công khai. Admin sẽ xem xét trước khi quyết định.")
         return {"status": status, "decision": decision}
     except Exception as exc:
         text = str(exc).lower()

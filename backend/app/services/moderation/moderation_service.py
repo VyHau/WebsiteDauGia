@@ -92,8 +92,8 @@ def fallback_to_review(moderation_id: str, reason: str):
         "moderation_version": record["auction_version"], "moderation_status": {"$in": ["PENDING", "PROCESSING"]}},
         {"$set": {"moderation_status": "PENDING_REVIEW", "moderation_reason": "Không thể tự động kiểm duyệt; cần Admin xem xét."}})
     if changed.modified_count:
-        notify_admins(record["auction_id"], "Phiên đấu giá cần kiểm duyệt thủ công", "Gemini không khả dụng hoặc tác vụ bị lỗi.")
-        notify_seller(record["auction_id"], "Phiên đang chờ Admin kiểm duyệt", "Hệ thống chưa thể tự động kiểm duyệt. Phiên chưa được công khai; Admin sẽ xem xét.")
+        notify_admins(record["auction_id"], "Phiên đấu giá cần kiểm duyệt thủ công", "Hệ thống tự động xét duyệt chưa thể hoàn tất; cần Admin xem xét.")
+        notify_seller(record["auction_id"], "Phiên đang chờ Admin kiểm duyệt", "Hệ thống chưa thể tự động xét duyệt. Phiên chưa được công khai; Admin sẽ xem xét.")
 
 
 def notify_admins(auction_id: str, title: str, message: str):

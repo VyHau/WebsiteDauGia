@@ -10,7 +10,7 @@ import client from '../../api/client';
 const groups = [
   { label: 'TỔNG QUAN', links: [{ to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
   { label: 'THỊ TRƯỜNG', links: [
-    { to: '/admin/moderation', label: 'Kiểm duyệt AI', icon: ShieldCheck },
+    { to: '/admin/moderation', label: 'Tự động xét duyệt', icon: ShieldCheck },
     { to: '/admin/users', label: 'Người dùng', icon: Users },
     { to: '/admin/categories', label: 'Danh mục', icon: Tags },
     { to: '/admin/products', label: 'Vật phẩm', icon: Package },

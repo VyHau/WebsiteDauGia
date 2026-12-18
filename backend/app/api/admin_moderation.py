@@ -57,7 +57,8 @@ def list_moderation(status: Optional[str] = None, q: str = "", sort: str = "newe
     db = get_mongo_db()
     query = {"moderation_status": {"$exists": True}}
     if status:
-        query["moderation_status"] = status.upper()
+        statuses = [s.strip().upper() for s in status.split(",") if s.strip()]
+        query["moderation_status"] = {"$in": statuses} if len(statuses) > 1 else statuses[0]
     rows = list(db.auctions.find(query))
     enriched = [_enrich(db, row) for row in rows]
     if q.strip():
@@ -93,9 +94,8 @@ def update_settings(payload: SettingsInput, admin: User = Depends(get_current_ad
     if changes.get("auto_approval_enabled") is True:
         current = runtime_settings()
         consent = changes.get("free_tier_data_consent", current["free_tier_data_consent"])
-        if (not current["api_key_configured"] or current["connection_status"] != "CONNECTED"
-                or current["connection_model"] != current["model"] or not consent):
-            raise HTTPException(409, "Trước khi bật Auto Approval, hãy cấu hình key, kiểm tra kết nối Gemini và xác nhận điều khoản dữ liệu.")
+        if not current["api_key_configured"] or not consent:
+            raise HTTPException(409, "Hệ thống tự động xét duyệt chưa sẵn sàng cấu hình.")
     db = get_mongo_db()
     db.moderation_settings.update_one({"_id": "runtime"}, {"$set": {**changes, "updated_at": datetime.now(timezone.utc), "updated_by": str(admin.id)}}, upsert=True)
     db.admin_audit_logs.insert_one({"_id": str(uuid4()), "actor_id": str(admin.id), "action": "MODERATION_SETTINGS_UPDATED", "changes": changes, "created_at": datetime.now(timezone.utc)})
