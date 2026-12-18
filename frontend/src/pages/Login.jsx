@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import client from '../api/client';
 
 export default function Login() {
-    const navigate = useNavigate();
+    const location = useLocation();
     const [isLogin, setIsLogin] = useState(true);
     const [formData, setFormData] = useState({ username: '', password: '', email: '', full_name: '', phone_number: '' });
     const [error, setError] = useState("");
@@ -22,10 +22,21 @@ export default function Login() {
                       headers: {'Content-Type': 'application/x-www-form-urlencoded'}
                  });
                  localStorage.setItem('token', res.data.access_token);
-                 // Kiểm tra nhanh Token
-                 navigate('/profile');
-                 // Load page để interceptors lấy token ngay lập tức
-                 window.location.reload(); 
+                 let targetPath = '/profile';
+                 try {
+                     const meRes = await client.get('/auth/me', {
+                         headers: { Authorization: `Bearer ${res.data.access_token}` }
+                     });
+                     if (meRes.data?.is_admin) {
+                         const requestedFrom = location.state?.from?.pathname;
+                         targetPath = requestedFrom && requestedFrom.startsWith('/admin')
+                             ? requestedFrom
+                             : '/admin';
+                     }
+                 } catch (_) {
+                     targetPath = '/profile';
+                 }
+                 window.location.href = targetPath;
              } else {
                  await client.post('/auth/register', formData);
                  alert("Đăng ký thành công! Bạn có thể đăng nhập ngay.");

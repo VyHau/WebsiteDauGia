@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
-import { Search, User, Heart, ShoppingBag, Bell, Wallet, ChevronDown, LogOut, ShieldCheck, ClipboardList, Box } from 'lucide-react';
+import { Search, User, Heart, ShoppingBag, Bell, Wallet, ChevronDown, LogOut, ShieldCheck, ClipboardList, Box, LayoutDashboard } from 'lucide-react';
 import client from '../api/client';
 
 const Layout = () => {
@@ -185,6 +185,13 @@ const Layout = () => {
                                             <p className="text-xs text-muted mt-0.5">{profile.email}</p>
                                         </div>
                                         <ul className="py-2">
+                                            {profile.is_admin && (
+                                                <li>
+                                                    <Link to="/admin" className="flex items-center px-4 py-2.5 text-xs font-bold text-mahogany bg-gold/10 hover:bg-gold/20 transition-colors">
+                                                        <LayoutDashboard className="w-4 h-4 mr-3 text-gold-dark" /> Trang Quản Trị Admin
+                                                    </Link>
+                                                </li>
+                                            )}
                                             <li>
                                                 <Link to="/profile" className="flex items-center px-4 py-2.5 text-xs text-charcoal hover:bg-parchment/50 hover:text-gold-dark transition-colors">
                                                     <ShieldCheck className="w-4 h-4 mr-3 text-gold" /> Hồ sơ & eKYC
