@@ -46,6 +46,9 @@ class Dispute(Base):
     description = Column(String(2000), nullable=True) # Mô tả chi tiết
     evidence_url = Column(String(2000)) # Lưu dạng array urls JSON/cách nhau bằng thẻ gạch
     status = Column(Enum(DisputeStatus), default=DisputeStatus.PENDING)
+    resolution_reason = Column(String(2000), nullable=True)
+    resolved_by = Column(UUID(as_uuid=True), ForeignKey('user.id'), nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
     created_at = Column(Date, nullable=False)
     
     order = relationship("Order", back_populates="disputes")

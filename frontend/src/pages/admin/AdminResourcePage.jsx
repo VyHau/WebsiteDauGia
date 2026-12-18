@@ -13,7 +13,7 @@ const MODULES = {
   invoices: { title: 'Hóa đơn & hồ sơ thắng giá', subtitle: 'Hồ sơ được tạo khi phiên đấu giá kết thúc', columns: [['name','Tên hồ sơ'],['user_name','Người mua'],['content','Nội dung'],['status','Trạng thái'],['winning_rank','Thứ hạng'],['expiry_time','Hạn thanh toán']], statuses: { PENDING:'Chờ thanh toán', SUCCESS:'Thành công', FAILED:'Thất bại' } },
   wallets: { title: 'Ví người dùng', subtitle: 'Số dư khả dụng và số dư ký quỹ', columns: [['user_name','Chủ ví'],['user_email','Email'],['available_balance','Khả dụng'],['frozen_balance','Đóng băng'],['wallet_type','Loại ví'],['status','Trạng thái']], statuses: { ACTIVE:'Hoạt động', LOCKED:'Đã khóa' } },
   transactions: { title: 'Giao dịch', subtitle: 'Sổ giao dịch chỉ đọc, không chỉnh sửa số dư trực tiếp', columns: [['transaction_type','Loại giao dịch'],['amount','Số tiền'],['status','Trạng thái'],['reference_id','Mã tham chiếu'],['transaction_time','Thời gian']], statuses: { PENDING:'Đang xử lý', SUCCESS:'Thành công', FAILED:'Thất bại' }, sort: 'transaction_time' },
-  disputes: { title: 'Khiếu nại', subtitle: 'Rà soát hồ sơ và xử lý qua quy trình nghiệp vụ', columns: [['reason','Lý do'],['user_name','Người gửi'],['order_status','Trạng thái đơn'],['status','Trạng thái khiếu nại'],['created_at','Ngày gửi']], statuses: { PENDING:'Chờ xử lý', RESOLVED:'Đã giải quyết', REJECTED:'Bị từ chối' } },
+  disputes: { title: 'Khiếu nại', subtitle: 'Rà soát hồ sơ và xử lý qua quy trình nghiệp vụ', columns: [['reason','Lý do'],['user_name','Người gửi'],['order_status','Trạng thái đơn'],['status','Trạng thái khiếu nại'],['created_at','Ngày gửi']], statuses: { PENDING:'Chờ xử lý', RESOLVED:'Chấp nhận · Đã hoàn tiền', REJECTED:'Từ chối · Đã giải ngân' } },
   ekyc: { title: 'Hồ sơ eKYC', subtitle: 'Thông tin định danh được che bớt trong danh sách', columns: [['full_name','Họ và tên'],['email','Email'],['identity_card','CCCD (đã che)'],['verification_status','Trạng thái'],['phone_number','Điện thoại']], statuses: { UNVERIFIED:'Chưa xác minh', VERIFIED:'Đã xác minh', REJECTED:'Từ chối' } },
   notifications: { title: 'Thông báo', subtitle: 'Thông báo đã được tạo trong hệ thống', columns: [['title','Tiêu đề'],['content','Nội dung'],['notification_type','Loại'],['created_at','Ngày tạo']] },
   fees: { title: 'Cấu hình phí', subtitle: 'Cấu hình hiện có; thay đổi phí cần quy trình có hiệu lực rõ ràng', columns: [['name','Mã cấu hình'],['percentage','Tỷ lệ (%)'],['minimum_fee','Phí tối thiểu'],['valid_from','Hiệu lực từ'],['valid_to','Hiệu lực đến'],['description','Mô tả']] },
@@ -23,7 +23,7 @@ const MODULES = {
 };
 
 const moneyFields = new Set(['current_price','start_price','bid_amount','total_amount','available_balance','frozen_balance','amount','minimum_fee']);
-const dateFields = new Set(['created_at','updated_at','start_time','end_time','bid_time','transaction_time','expiry_time','valid_from','valid_to']);
+const dateFields = new Set(['created_at','updated_at','start_time','end_time','bid_time','transaction_time','resolved_at','expiry_time','valid_from','valid_to']);
 const formatValue = (key, value) => {
   if (value === null || value === undefined || value === '') return '—';
   if (key === 'is_active') return value ? 'Hoạt động' : 'Đã khóa';
@@ -47,6 +47,7 @@ function RecordDialog({ record, resource, onClose }) {
       <header className="flex items-center justify-between border-b border-[#EEECE6] px-5 py-4 sm:px-6"><div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gold-dark">HỒ SƠ {resource.toUpperCase()}</div><h2 className="mt-1 font-serif text-xl font-semibold">Chi tiết bản ghi</h2></div><button onClick={onClose} className="rounded-md p-2 text-muted hover:bg-parchment" aria-label="Đóng"><X size={18} /></button></header>
       <div className="max-h-[72vh] overflow-auto px-5 py-4 sm:px-6">{record?.identity_front_image || record?.identity_back_image ? <div className="mb-4 grid gap-3 sm:grid-cols-2">{[['Mặt trước',record.identity_front_image],['Mặt sau',record.identity_back_image]].map(([label,url]) => url && <div key={label}><div className="mb-1.5 text-xs font-medium">{label} CCCD</div><a href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Ảnh ${label.toLowerCase()} CCCD`} className="max-h-64 w-full rounded-md border border-borderline object-contain" /></a></div>)}</div> : null}
         {Array.isArray(record?.images) && record.images.length > 0 && <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">{record.images.map((image,index) => <a key={image.id || image._id || index} href={image.file_url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-md border border-borderline"><img src={image.file_url} alt={`Ảnh vật phẩm ${index+1}`} className="h-36 w-full object-cover" /></a>)}</div>}
+        {Array.isArray(record?.evidence_urls) && record.evidence_urls.length > 0 && <div className="mb-4"><div className="mb-1.5 text-xs font-medium">Ảnh bằng chứng khiếu nại</div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{record.evidence_urls.map((url,index) => <a key={index} href={url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-md border border-borderline"><img src={url} alt={`Bằng chứng ${index+1}`} className="h-36 w-full object-cover" /></a>)}</div></div>}
         <dl className="grid gap-x-6 sm:grid-cols-2">{entries.map(([key,value]) => <div key={key} className="border-b border-[#F1EFEA] py-3"><dt className="text-[10px] font-semibold uppercase tracking-wider text-muted">{key.replaceAll('_',' ')}</dt><dd className="mt-1 break-words text-sm text-charcoal">{typeof value === 'object' && value !== null ? <pre className="whitespace-pre-wrap text-xs">{JSON.stringify(value,null,2)}</pre> : formatValue(key,value)}</dd></div>)}</dl>
       </div><footer className="border-t border-[#EEECE6] px-5 py-3 text-right sm:px-6"><button onClick={onClose} className="rounded-md border border-borderline px-4 py-2 text-xs font-semibold hover:bg-parchment">Đóng</button></footer>
     </section>
@@ -84,14 +85,31 @@ function DisputeDialog({ dispute, onClose, onSave, saving }) {
   const [decision, setDecision] = useState('');
   const [resolution, setResolution] = useState('');
   const [confirmed, setConfirmed] = useState(false);
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1E1915]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"><form onSubmit={e => { e.preventDefault(); onSave({ decision, resolution }); }} className="w-full max-w-lg rounded-t-xl bg-white p-5 shadow-2xl sm:rounded-xl sm:p-6">
-    <div className="mb-5 flex items-start justify-between"><div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-seal">QUYẾT ĐỊNH NGHIỆP VỤ</div><h2 className="mt-1 font-serif text-xl font-semibold">Xử lý khiếu nại</h2></div><button type="button" onClick={onClose} className="rounded-md p-2 text-muted hover:bg-parchment" aria-label="Đóng"><X size={18} /></button></div>
-    <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Thao tác này sử dụng luồng xử lý hiện có: cập nhật đơn/tranh chấp, quyết toán ký quỹ và điều chỉnh uy tín. Quyết định không thể hoàn tác từ dashboard.</div>
-    <div className="mb-4 text-xs text-muted">Hồ sơ: <span className="font-medium text-charcoal">{dispute?.reason || dispute?._id}</span></div>
-    <label className="mb-4 block text-xs font-medium">Kết quả<select required value={decision} onChange={e => setDecision(e.target.value)} className="input-luxury mt-1.5"><option value="">Chọn kết quả…</option><option value="RESOLVED">Người mua thắng — hoàn tiền</option><option value="REJECTED">Người bán thắng — giải ngân</option></select></label>
-    <label className="mb-4 block text-xs font-medium">Lý do quyết định<textarea required minLength={3} maxLength={2000} rows={3} value={resolution} onChange={e => setResolution(e.target.value)} className="input-luxury mt-1.5 resize-y" /></label>
+  const [error, setError] = useState('');
+  const canSave = !saving && confirmed && decision && resolution.trim().length >= 3;
+  const submit = async event => {
+    event.preventDefault();
+    if (!canSave) return;
+    setError('');
+    try {
+      await onSave({ decision, resolution: resolution.trim() });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Không xử lý được khiếu nại. Vui lòng tải lại hồ sơ.');
+    }
+  };
+  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1E1915]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"><form onSubmit={submit} role="dialog" aria-modal="true" aria-label="Xử lý khiếu nại" className="max-h-[94vh] overflow-y-auto break-words w-full max-w-lg rounded-t-xl bg-white p-5 shadow-2xl sm:rounded-xl sm:p-6">
+    <div className="mb-5 flex items-start justify-between"><div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-seal">QUYẾT ĐỊNH NGHIỆP VỤ</div><h2 className="mt-1 font-serif text-xl font-semibold">Xử lý khiếu nại</h2></div><button type="button" disabled={saving} onClick={onClose} className="rounded-md p-2 text-muted hover:bg-parchment" aria-label="Đóng"><X size={18} /></button></div>
+    <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"><strong>Đơn {dispute.order_id?.slice(0, 8)} · {formatValue('total_amount', dispute.order_total_amount)}</strong>
+      <p>Chấp nhận để hoàn toàn bộ tiền cho người mua. Từ chối để giải ngân cho người bán sau khi trừ phí sàn. Quyết định này không thể hoàn tác.</p></div>
+    <div className="mb-2 text-xs text-muted">Lý do khiếu nại: <span className="font-medium text-charcoal">{dispute?.reason || dispute?._id}</span></div>
+    {dispute?.description && <div className="mb-3 rounded bg-parchment p-2.5 text-xs text-charcoal">{dispute.description}</div>}
+    {Array.isArray(dispute?.evidence_urls) && dispute.evidence_urls.length > 0 && <div className="mb-4 grid grid-cols-3 gap-2">{dispute.evidence_urls.map((url, idx) => <a key={idx} href={url} target="_blank" rel="noreferrer" className="overflow-hidden rounded border border-borderline"><img src={url} alt={`Bằng chứng ${idx + 1}`} className="h-20 w-full object-cover" /></a>)}</div>}
+    <label className="mb-4 block text-xs font-medium">Kết quả<select required value={decision} onChange={e => { setDecision(e.target.value); setConfirmed(false); }} className="input-luxury mt-1.5"><option value="">Chọn kết quả…</option><option value="RESOLVED">Chấp nhận và hoàn tiền</option><option value="REJECTED">Từ chối và giải ngân</option></select></label>
+    <label className="mb-4 block text-xs font-medium">{decision === 'REJECTED' ? 'Lý do từ chối' : 'Lý do quyết định'} (gửi cho cả hai bên, tối thiểu 3 ký tự)<textarea required minLength={3} maxLength={2000} rows={3} value={resolution} onChange={e => { setResolution(e.target.value); setConfirmed(false); }} placeholder="Nhập rõ lý do chấp nhận hoặc vì sao không chấp nhận khiếu nại..." className="input-luxury mt-1.5 resize-y" /></label>
     <label className="mb-5 flex cursor-pointer items-start gap-2 text-[11px] leading-relaxed text-charcoal-muted"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-0.5 accent-[#4A3728]" />Tôi đã rà soát bằng chứng và xác nhận áp dụng quyết định này.</label>
-    <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-md border border-borderline px-4 py-2.5 text-xs font-semibold">Hủy</button><button disabled={saving || !confirmed || !decision || resolution.trim().length < 3} className="flex items-center gap-2 rounded-md bg-seal px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-seal-dark disabled:opacity-50">{saving && <LoaderCircle size={14} className="animate-spin" />}Xác nhận xử lý</button></div>
+    {error && <p role="alert" className="mb-3 text-sm text-seal">{error}</p>}
+    <div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={onClose} className="rounded-md border border-borderline px-4 py-2.5 text-xs font-semibold">Hủy</button><button disabled={!canSave} className="flex items-center gap-2 rounded-md bg-seal px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-seal-dark disabled:opacity-50">{saving && <LoaderCircle size={14} className="animate-spin" />}Xác nhận xử lý</button></div>
   </form></div>;
 }
 
@@ -168,11 +186,16 @@ export default function AdminResourcePage() {
     catch (err) { notify(err.response?.data?.detail || 'Không cập nhật được tài khoản.', true); }
   };
   const adjudicate = async ({ decision, resolution }) => {
-    if (!disputeInitial) return;
+    if (!disputeInitial || saving) return;
     setSaving(true);
-    try { await resolveDispute(disputeInitial.id || disputeInitial._id, { decision, resolution }); await load(); notify('Khiếu nại đã được xử lý theo nghiệp vụ hiện có.'); }
-    catch (err) { notify(err.response?.data?.detail || 'Không xử lý được khiếu nại.', true); }
-    finally { setSaving(false); setDisputeInitial(null); }
+    try {
+      const { data } = await resolveDispute(disputeInitial.id || disputeInitial._id, { decision, resolution });
+      setDisputeInitial(null);
+      await load();
+      notify(data.message);
+    } finally {
+      setSaving(false);
+    }
   };
   const exportCsv = () => {
     const columns = config.columns.map(([key,label]) => [key,label]);

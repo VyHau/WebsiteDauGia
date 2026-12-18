@@ -1,6 +1,6 @@
 import uuid
 
-from app.core.database import Session
+from app.core.database import Session, get_mongo_db
 from app.models.financial import Wallet, WalletTransaction
 from app.models.enums import TransactionStatus, TransactionType, WalletType
 from decimal import Decimal
@@ -54,6 +54,7 @@ def release_deposit(db: Session, user_id: str, amount: Decimal, reference_id=Non
         transaction = WalletTransaction(
             source_wallet_id=wallet.id,
             transaction_type=TransactionType.RELEASE,
+            status=TransactionStatus.SUCCESS,
             amount=amount,
             reference_id=reference_id,
             transaction_time=datetime.utcnow()
@@ -64,10 +65,31 @@ def release_deposit(db: Session, user_id: str, amount: Decimal, reference_id=Non
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi xử lý hoàn cọc: {str(e)}")
 
+def _get_user_wallet(db: Session, user_id: str):
+    return db.query(Wallet).filter(
+        Wallet.user_id == str(user_id),
+        Wallet.wallet_type == WalletType.USER_WALLET
+    ).with_for_update().first()
+
+
+def _get_escrow_wallet(db: Session):
+    wallet = db.query(Wallet).filter(Wallet.wallet_type == WalletType.ESCROW_WALLET).with_for_update().first()
+    if not wallet and settings.ESCROW_SYSTEM_ID:
+        wallet = db.query(Wallet).filter(Wallet.user_id == settings.ESCROW_SYSTEM_ID).with_for_update().first()
+    return wallet
+
+
+def _get_admin_wallet(db: Session):
+    wallet = db.query(Wallet).filter(Wallet.wallet_type == WalletType.ADMIN_WALLET).with_for_update().first()
+    if not wallet and settings.ADMIN_SYSTEM_ID:
+        wallet = db.query(Wallet).filter(Wallet.user_id == settings.ADMIN_SYSTEM_ID).with_for_update().first()
+    return wallet
+
+
 def execute_payment(db: Session, user_id: str, amount: Decimal, reference_id=None):
     """Trừ đóng băng và chuyển thẳng sang Ví Trung Gian (Escrow)"""
-    user_wallet = db.query(Wallet).filter(Wallet.user_id == user_id, Wallet.wallet_type == WalletType.USER_WALLET).with_for_update().first()
-    escrow_wallet = db.query(Wallet).filter(Wallet.wallet_type == WalletType.ESCROW_WALLET).with_for_update().first()
+    user_wallet = _get_user_wallet(db, user_id)
+    escrow_wallet = _get_escrow_wallet(db)
     
     if not user_wallet:
         raise HTTPException(status_code=404, detail="Không tìm thấy ví người dùng")
@@ -86,6 +108,7 @@ def execute_payment(db: Session, user_id: str, amount: Decimal, reference_id=Non
             source_wallet_id=user_wallet.id,
             destination_wallet_id=escrow_wallet.id,
             transaction_type=TransactionType.PAYMENT,
+            status=TransactionStatus.SUCCESS,
             amount=amount,
             reference_id=reference_id,
             transaction_time=datetime.now()
@@ -96,77 +119,127 @@ def execute_payment(db: Session, user_id: str, amount: Decimal, reference_id=Non
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi thanh toán Escrow: {str(e)}")
 
-def execute_full_payment(db: Session, user_id: str, amount: Decimal, reference_id=None):
-    """Trừ trực tiếp ví khả dụng tống toàn bộ số tiền thanh toán vào ví Trung Gian (Lấy ID tĩnh)"""
-    user_wallet = db.query(Wallet).filter(Wallet.user_id == user_id).with_for_update().first()
-    escrow_wallet = db.query(Wallet).filter(Wallet.user_id == settings.ESCROW_SYSTEM_ID).with_for_update().first()
-    
-    if not user_wallet or not escrow_wallet:
-        raise HTTPException(status_code=500, detail="Lỗi hệ thống: Không xác định được ví Escrow hoặc chủ nhân")
-        
-    if user_wallet.available_balance < amount:
-        raise HTTPException(status_code=400, detail="Không đủ tiền khả dụng sau khi trừ cọc để trả nốt.")
-        
-    try:
-        user_wallet.available_balance -= amount
-        escrow_wallet.available_balance += amount
-        
-        transaction = WalletTransaction(
-            source_wallet_id=user_wallet.id,
-            destination_wallet_id=escrow_wallet.id,
-            transaction_type=TransactionType.PAYMENT,
-            amount=amount,
-            reference_id=reference_id,
-            transaction_time=datetime.now()
-        )
-        db.add(transaction)
-        db.flush()
-        return True
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi thanh toán chuyển khoản Escrow hụt: {str(e)}")
+def execute_full_payment(db: Session, record, amount: Decimal, deposit: Decimal):
+    """Dùng cọc và số dư khả dụng để ký quỹ đúng một lần cho mỗi biên bản."""
+    buyer = _get_user_wallet(db, record.user_id)
+    escrow = _get_escrow_wallet(db)
+    if not buyer or not escrow or buyer.id == escrow.id:
+        raise HTTPException(409, "Không xác định được ví ký quỹ hoặc ví người mua.")
+    if amount <= 0 or deposit < 0:
+        raise HTTPException(409, "Giá trị thanh toán hoặc tiền cọc không hợp lệ.")
 
-def disburse_escrow(db: Session, seller_id: str, platform_fee: Decimal, seller_receive: Decimal, reference_id: str):
-    """Giải ngân từ ví Escrow -> Cắt phí cho Ví Admin -> Cấp tiền cho Ví Seller"""
-    escrow_wallet = db.query(Wallet).filter(Wallet.user_id == settings.ESCROW_SYSTEM_ID).with_for_update().first()
-    admin_wallet = db.query(Wallet).filter(Wallet.user_id == settings.ADMIN_SYSTEM_ID).with_for_update().first()
-    seller_wallet = db.query(Wallet).filter(Wallet.user_id == seller_id).with_for_update().first()
-    
-    if not escrow_wallet or not admin_wallet or not seller_wallet:
-        raise HTTPException(status_code=500, detail="Không truy xuất được một trong các Ví hệ thống khi giải ngân")
-        
-    total_deduct = platform_fee + seller_receive
-    if escrow_wallet.available_balance < total_deduct:
-        raise HTTPException(status_code=500, detail="Tiền trong Ví Escrow không khớp để giải ngân đơn hàng này")
-        
-    try:
-        escrow_wallet.available_balance -= total_deduct
-        
-        # 1. Trả phí sàn
-        admin_wallet.available_balance += platform_fee
+    mongo = get_mongo_db()
+    # Một số biên bản cũ chỉ có giá trị mặc định PENDING trên model.
+    token = uuid.uuid4().hex
+    claim = mongo.auction_records.update_one(
+        {"_id": record.id, "status": {"$in": ["PENDING", None]}, "processing_token": None},
+        {"$set": {"processing_token": token}},
+    )
+    if not claim.modified_count:
+        raise HTTPException(409, "Biên bản đã thanh toán hoặc đang được xử lý.")
+
+    remaining = amount - deposit
+    debit = mongo.wallets.update_one(
+        {"_id": buyer.id, "frozen_balance": {"$gte": float(deposit)},
+         "available_balance": {"$gte": float(remaining)}},
+        {"$inc": {"frozen_balance": -float(deposit), "available_balance": -float(remaining)}},
+    )
+    if not debit.modified_count:
+        mongo.auction_records.update_one({"_id": record.id, "processing_token": token},
+                                         {"$unset": {"processing_token": ""}})
+        raise HTTPException(400, "Không đủ tiền cọc hoặc số dư khả dụng để thanh toán.")
+    credit = mongo.wallets.update_one({"_id": escrow.id}, {"$inc": {"available_balance": float(amount)}})
+    if not credit.matched_count:
+        raise RuntimeError("Không thể chuyển tiền vào ví ký quỹ")
+
+    now = datetime.now()
+    db.add(WalletTransaction(
+        source_wallet_id=buyer.id, transaction_type=TransactionType.RELEASE,
+        status=TransactionStatus.SUCCESS, amount=deposit,
+        reference_id=f"refund_dep_{record.id}", transaction_time=now,
+    ))
+    db.add(WalletTransaction(
+        source_wallet_id=buyer.id, destination_wallet_id=escrow.id,
+        transaction_type=TransactionType.PAYMENT, status=TransactionStatus.SUCCESS,
+        amount=amount, reference_id=f"pay_escrow_{record.id}", transaction_time=now,
+    ))
+
+
+def is_order_disbursed(db: Session, reference_id: str) -> bool:
+    # Trước đây mặc định SUCCESS chỉ có khi đọc model, không được ghi vào MongoDB.
+    return db.query(WalletTransaction).filter(
+        WalletTransaction.reference_id == str(reference_id),
+        WalletTransaction.transaction_type == TransactionType.TRANSFER,
+        WalletTransaction.status.in_([TransactionStatus.SUCCESS, None]),
+    ).first() is not None
+
+
+def settle_escrow(db: Session, order, record, *, seller_id=None, platform_fee=None, dispute_id=None):
+    """Tất toán một khoản ký quỹ đã thu. Lệnh gọi phải giữ quyền xử lý đơn."""
+    escrow = _get_escrow_wallet(db)
+    buyer = _get_user_wallet(db, record.user_id)
+    amount = order.total_amount
+    if not escrow or not buyer or amount is None or amount <= 0:
+        raise HTTPException(409, "Không xác định được tiền ký quỹ của đơn hàng.")
+
+    # Hóa đơn cũ có thể dùng mã phiên thay cho mã biên bản khi thanh toán.
+    payment = db.query(WalletTransaction).filter(
+        WalletTransaction.reference_id.in_([f"pay_escrow_{record.id}", f"pay_escrow_{record.auction_id}"]),
+        WalletTransaction.transaction_type == TransactionType.PAYMENT,
+        WalletTransaction.status.in_([TransactionStatus.SUCCESS, None]),
+        WalletTransaction.source_wallet_id == buyer.id,
+        WalletTransaction.destination_wallet_id == escrow.id,
+        WalletTransaction.amount == amount,
+    ).first()
+    if not payment:
+        raise HTTPException(409, "Không tìm thấy giao dịch ký quỹ khớp với đơn hàng.")
+
+    references = [order.id]
+    if dispute_id:
+        references.append(f"dp_resolv_{dispute_id}")
+    previous = db.query(WalletTransaction).filter(
+        WalletTransaction.reference_id.in_(references),
+        WalletTransaction.transaction_type.in_([TransactionType.REFUND, TransactionType.TRANSFER, TransactionType.FEE]),
+        WalletTransaction.status.in_([TransactionStatus.SUCCESS, None]),
+    ).first()
+    if previous:
+        raise HTTPException(409, "Đơn hàng đã có giao dịch giải ngân hoặc hoàn tiền.")
+
+    if seller_id is None:
+        if not dispute_id or platform_fee is not None:
+            raise ValueError("Hoàn tiền cần có mã khiếu nại")
+        credits = [(buyer, amount, TransactionType.REFUND)]
+    else:
+        if platform_fee is None or not 0 <= platform_fee <= amount:
+            raise HTTPException(409, "Phí sàn không hợp lệ.")
+        credits = [(_get_user_wallet(db, seller_id), amount - platform_fee, TransactionType.TRANSFER)]
+        if platform_fee > 0:
+            credits.append((_get_admin_wallet(db), platform_fee, TransactionType.FEE))
+    if any(not wallet or wallet.id == escrow.id for wallet, _, _ in credits):
+        raise HTTPException(409, "Không xác định được ví nhận tiền.")
+
+    wallets = get_mongo_db().wallets
+    debit = wallets.update_one(
+        {"_id": escrow.id, "available_balance": {"$gte": float(amount)}},
+        {"$inc": {"available_balance": -float(amount)}},
+    )
+    if not debit.modified_count:
+        raise HTTPException(409, "Số dư ví ký quỹ không đủ để xử lý đơn hàng.")
+
+    for wallet, value, kind in credits:
+        result = wallets.update_one({"_id": wallet.id}, {"$inc": {"available_balance": float(value)}})
+        if not result.matched_count:
+            raise RuntimeError("Không thể ghi có vào ví nhận tiền")
         db.add(WalletTransaction(
-            source_wallet_id=escrow_wallet.id,
-            destination_wallet_id=admin_wallet.id,
-            transaction_type=TransactionType.FEE, # Phí sàn
-            amount=platform_fee,
-            reference_id=reference_id,
-            transaction_time=datetime.now()
+            source_wallet_id=escrow.id,
+            destination_wallet_id=wallet.id,
+            transaction_type=kind,
+            amount=value,
+            reference_id=order.id,
+            status=TransactionStatus.SUCCESS,
+            transaction_time=datetime.now(),
         ))
-        
-        # 2. Chi lại cho người bán
-        seller_wallet.available_balance += seller_receive
-        db.add(WalletTransaction(
-            source_wallet_id=escrow_wallet.id,
-            destination_wallet_id=seller_wallet.id,
-            transaction_type=TransactionType.TRANSFER, # Quá trình tất toán
-            amount=seller_receive,
-            reference_id=reference_id,
-            transaction_time=datetime.now()
-        ))
-        
-        db.flush()
-        return True
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Lỗi vận hành hợp đồng giải ngân Escrow: {str(e)}")
+
 
 def create_pending_deposit(db: Session, user_id: str, amount: Decimal, provider: str) -> WalletTransaction:
     """Tạo giao dịch nạp tiền ở trạng thái PENDING trước khi gọi cổng thanh toán"""

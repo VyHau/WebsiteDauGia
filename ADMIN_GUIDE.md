@@ -138,6 +138,23 @@ Không cung cấp API tự gán role trong dashboard hiện tại. Việc cấp 
 
 Đăng xuất xóa JWT khỏi `localStorage`. Các lỗi 401/403 được xử lý bởi API; customer không thể vượt authorization chỉ bằng cách mở route frontend.
 
+### Xử lý khiếu nại đơn hàng
+
+Người mua chọn **Đã nhận hàng** hoặc **Khiếu nại** tại `/profile` khi đơn đang giao. Sau khi xác nhận nhận hàng, người mua chỉ còn có thể đánh giá. Nếu có khiếu nại, admin mở `/admin/disputes?status=PENDING`, kiểm tra mã đơn, số tiền, mô tả và ảnh bằng chứng nếu có. Nhập lý do ít nhất 3 ký tự, chọn kết quả và xác nhận. Hai bên xem được lý do trong hồ sơ và thông báo.
+
+| Thao tác | Trạng thái đơn | Kết quả đối với tiền ký quỹ |
+| --- | --- | --- |
+| Người mua xác nhận nhận hàng | `COMPLETED` | Trả người bán sau khi trừ phí theo tỷ lệ của phiên, chuyển phí vào ví sàn |
+| Người mua gửi khiếu nại | `DISPUTED` | Giữ toàn bộ tiền chờ admin xử lý |
+| Admin từ chối (`REJECTED`) | `COMPLETED` | Giải ngân như khi người mua xác nhận nhận hàng |
+| Admin chấp nhận (`RESOLVED`) | `REFUNDED` | Hoàn toàn bộ giá trị đơn, bao gồm tiền cọc, vào ví người mua. Không thu phí sàn |
+
+Khi admin từ chối khiếu nại, người mua giữ nguyên điểm uy tín. Khi admin chấp nhận khiếu nại, người bán bị trừ 30 điểm uy tín, với mức điểm thấp nhất là 0.
+
+Trong sổ giao dịch, tìm `pay_escrow_<mã biên bản>` để đối chiếu khoản đã thu. Tìm mã đơn để xem giao dịch mới loại `REFUND` hoặc `TRANSFER` và `FEE` nếu có phí. Đơn cũ ở trạng thái `RECEIVED` vẫn có thể được giải ngân khi đánh giá nếu chưa có giao dịch chuyển tiền.
+
+MongoDB độc lập chỉ đảm bảo cập nhật từng tài liệu. Khi tiến trình bị ngắt giữa các lần ghi, đơn hoặc biên bản có thể còn `processing_token`. Cần đối chiếu các ví, lịch sử giao dịch và trạng thái hồ sơ trước khi xử lý tiếp.
+
 ## 6. Audit log và dữ liệu nhạy cảm
 
 Thao tác tạo/sửa/xóa danh mục, khóa/mở tài khoản, xử lý khiếu nại và gửi thông báo ghi vào `admin_audit_logs` với actor, action, đối tượng, thời gian và lý do khi có. Collection có index theo thời gian và đối tượng. Dashboard không có endpoint sửa/xóa audit log.
@@ -158,6 +175,14 @@ Audit log mới chưa bao quát mọi thao tác trong Customer API hoặc thay �
 - APScheduler vẫn chạy trong backend; Celery worker xử lý moderation và APScheduler quét job kiểm duyệt bị kẹt. Chỉ chạy một backend replica hoặc cấu hình leader lock để tránh scheduler trùng lặp.
 
 ## 8. Kiểm tra và nghiệm thu
+
+### Kiểm thử đơn hàng và khiếu nại
+
+Từ thư mục `backend`, chạy lệnh sau với MongoDB thử nghiệm. Mỗi ca tạo một database tạm tên ngẫu nhiên và xóa database đó khi kết thúc. Nếu thiếu `TEST_MONGODB_URL`, bộ kiểm thử tích hợp được bỏ qua.
+
+```sh
+TEST_MONGODB_URL=mongodb://localhost:27017 python -m unittest discover -s tests -p 'test_order_disputes.py' -v
+```
 
 ### Kiểm duyệt phiên đấu giá Gemini
 

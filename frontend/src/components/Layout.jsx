@@ -147,7 +147,7 @@ const Layout = () => {
                                                             to={
                                                                 n.type === 'auction_won' ? `/invoices/${n.reference_id}/checkout` :
                                                                     n.type === 'auction_failed' ? `/auctions/create?relist_id=${n.reference_id}` :
-                                                                        n.type === 'order_paid_notification' ? `/profile` :
+                                                                        n.type === 'admin_dispute_alert' ? '/admin/disputes?status=PENDING' :
                                                                             "/profile"
                                                             }
                                                             onClick={() => {

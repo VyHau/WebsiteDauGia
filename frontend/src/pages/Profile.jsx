@@ -5,6 +5,25 @@ import { LogOut, ShieldCheck, User as UserIcon, Award, Wallet as WalletIcon, Loc
 import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 
+const orderStatuses = {
+    PENDING_SHIP: 'Chờ gửi hàng',
+    SHIPPING: 'Đang giao',
+    RECEIVED: 'Đã nhận hàng',
+    DISPUTED: 'Đang khiếu nại',
+    COMPLETED: 'Đã giải ngân',
+    REFUNDED: 'Đã hoàn tiền',
+};
+
+function DisputeResult({ order }) {
+    if (!order.resolution_reason) return null;
+    return (
+        <div className="mt-1 max-w-xs break-words text-[11px] font-sans font-normal text-muted">
+            <strong>{order.dispute_status === 'RESOLVED' ? 'Admin chấp nhận khiếu nại' : 'Admin từ chối khiếu nại'}</strong>
+            <div className="whitespace-pre-wrap text-charcoal">{order.resolution_reason}</div>
+        </div>
+    );
+}
+
 export default function Profile() {
     const navigate = useNavigate();
     const location = useLocation();
@@ -15,6 +34,11 @@ export default function Profile() {
     const [shippingInfo, setShippingInfo] = useState({ carrier_name: '', tracking_number: '', estimated_delivery: '' });
     const [showReviewModal, setShowReviewModal] = useState(null); 
     const [reviewInfo, setReviewInfo] = useState({ rating: 5, comment: '' });
+    const [showDisputeModal, setShowDisputeModal] = useState(null);
+    const [disputeInfo, setDisputeInfo] = useState({ reason: '', description: '' });
+    const [disputeFiles, setDisputeFiles] = useState([]);
+    const [confirmingOrder, setConfirmingOrder] = useState(null);
+    const [disputeSubmitting, setDisputeSubmitting] = useState(false);
     const [showDepositModal, setShowDepositModal] = useState(false);
     const [depositAmount, setDepositAmount] = useState(50000);
     const [showSuccessPopup, setShowSuccessPopup] = useState(false);
@@ -74,13 +98,42 @@ export default function Profile() {
     };
 
     const handleConfirmReceipt = async (orderId) => {
-        if(!window.confirm("Bạn xác nhận đã nhận được hàng và hài lòng với sản phẩm?")) return;
+        if (confirmingOrder || !window.confirm("Bạn đã nhận đúng hàng và không có khiếu nại? Sau khi xác nhận, tiền sẽ chuyển ngay cho người bán và bạn sẽ không thể gửi khiếu nại cho đơn này.")) return;
+        setConfirmingOrder(orderId);
         try {
-            await client.post(`/orders/${orderId}/confirm-receipt`);
-            alert("Xác nhận đã nhận hàng!");
+            const res = await client.post(`/orders/${orderId}/confirm-receipt`);
+            alert(res.data?.message || "Xác nhận đã nhận hàng và giải ngân thành công!");
             client.get('/orders/me/purchases').then(res => setPurchases(res.data));
+            loadProfile();
         } catch (error) {
             alert(error.response?.data?.detail || "Lỗi xác nhận");
+        } finally {
+            setConfirmingOrder(null);
+        }
+    };
+
+    const handleCreateDispute = async () => {
+        if (disputeSubmitting) return;
+        if (!disputeInfo.reason.trim() || !disputeInfo.description.trim()) {
+            alert("Vui lòng nhập đầy đủ lý do và mô tả chi tiết khiếu nại.");
+            return;
+        }
+        setDisputeSubmitting(true);
+        try {
+            const formData = new FormData();
+            formData.append('reason', disputeInfo.reason.trim());
+            formData.append('description', disputeInfo.description.trim());
+            disputeFiles.forEach(file => formData.append('evidence_images', file));
+            const res = await client.post(`/orders/${showDisputeModal}/dispute`, formData);
+            alert(res.data?.message || "Gửi khiếu nại thành công! Admin sẽ xem xét và xử lý.");
+            setShowDisputeModal(null);
+            setDisputeInfo({ reason: '', description: '' });
+            setDisputeFiles([]);
+            client.get('/orders/me/purchases').then(res => setPurchases(res.data));
+        } catch (error) {
+            alert(error.response?.data?.detail || "Lỗi gửi khiếu nại");
+        } finally {
+            setDisputeSubmitting(false);
         }
     };
 
@@ -430,6 +483,76 @@ export default function Profile() {
                 </div>
             )}
 
+            {showDisputeModal && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div role="dialog" aria-modal="true" aria-labelledby="dispute-title" className="max-h-[92vh] overflow-y-auto bg-white max-w-md w-full p-6 shadow-2xl border border-borderline rounded-sm">
+                        <h3 id="dispute-title" className="text-2xl font-serif text-charcoal mb-2 border-b border-borderline pb-4 font-bold">Gửi khiếu nại đơn hàng</h3>
+                        <p className="text-[11px] text-muted mb-5 leading-relaxed">
+                            Sàn giữ tiền trong lúc Admin xem xét. Nếu khiếu nại được chấp nhận, bạn sẽ nhận lại toàn bộ tiền vào ví. Nếu bị từ chối, người bán sẽ nhận tiền sau khi trừ phí sàn.
+                        </p>
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Lý do khiếu nại</label>
+                                <input
+                                    type="text"
+                                    placeholder="VD: Sản phẩm bị vỡ, sai mô tả, thiếu phụ kiện..."
+                                    className="input-luxury w-full"
+                                    maxLength={1000}
+                                    value={disputeInfo.reason}
+                                    onChange={(e) => setDisputeInfo({ ...disputeInfo, reason: e.target.value })}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Mô tả chi tiết</label>
+                                <textarea
+                                    rows="3"
+                                    placeholder="Mô tả rõ tình trạng sản phẩm khi nhận..."
+                                    className="input-luxury w-full resize-none"
+                                    maxLength={2000}
+                                    value={disputeInfo.description}
+                                    onChange={(e) => setDisputeInfo({ ...disputeInfo, description: e.target.value })}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Ảnh bằng chứng (tùy chọn, có thể chọn nhiều ảnh)</label>
+                                <input
+                                    type="file"
+                                    multiple
+                                    accept="image/jpeg,image/png,image/webp"
+                                    className="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-sm file:border file:border-borderline file:bg-parchment file:text-xs file:font-semibold"
+                                    onChange={(e) => setDisputeFiles(Array.from(e.target.files || []))}
+                                />
+                                {disputeFiles.length > 0 && (
+                                    <p className="text-[11px] text-emerald-700 mt-1">Đã chọn {disputeFiles.length} ảnh bằng chứng</p>
+                                )}
+                            </div>
+                            <div className="flex gap-4 pt-4 border-t border-borderline">
+                                <button
+                                    type="button"
+                                    disabled={disputeSubmitting}
+                                    onClick={() => {
+                                        setShowDisputeModal(null);
+                                        setDisputeInfo({ reason: '', description: '' });
+                                        setDisputeFiles([]);
+                                    }}
+                                    className="flex-1 border border-borderline py-2.5 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm"
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={disputeSubmitting}
+                                    onClick={handleCreateDispute}
+                                    className="flex-1 bg-seal text-white py-2.5 text-xs uppercase tracking-widest font-bold hover:opacity-90 rounded-sm disabled:opacity-50"
+                                >
+                                    {disputeSubmitting ? 'Đang gửi...' : 'Gửi khiếu nại'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {showReviewModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
                     <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-sm">
@@ -575,12 +698,15 @@ export default function Profile() {
                                    <tbody>
                                        {purchases.map(p => (
                                            <tr key={p.invoice_id} className="border-b border-borderline/60 hover:bg-parchment/40 text-sm">
-                                               <td className="py-3.5 font-serif font-bold text-charcoal">{p.auction_name}</td>
+                                               <td className="py-3.5 font-serif font-bold text-charcoal">
+                                                    <div>{p.auction_name}</div>
+                                                    <DisputeResult order={p} />
+                                               </td>
                                                <td className="py-3.5 text-muted text-xs">{p.created_at}</td>
                                                <td className="py-3.5 text-right font-serif font-bold text-mahogany">{p.total_amount.toLocaleString('vi-VN')} đ</td>
                                                <td className="py-3.5 text-center">
-                                                    <span className={`text-[9px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-sm border ${p.is_invoice && p.status === 'PENDING' ? 'border-red-300 text-red-600 bg-red-50' : 'border-borderline text-charcoal bg-parchment'}`}>
-                                                        {p.is_invoice ? (p.status === 'PENDING' ? 'CHỜ THANH TOÁN' : p.status) : p.status}
+                                                    <span className={`text-[9px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-sm border ${p.is_invoice && p.status === 'PENDING' ? 'border-red-300 text-red-600 bg-red-50' : p.status === 'DISPUTED' ? 'border-amber-300 text-amber-700 bg-amber-50' : p.status === 'REFUNDED' ? 'border-blue-300 text-blue-700 bg-blue-50' : 'border-borderline text-charcoal bg-parchment'}`}>
+                                                        {p.is_invoice ? (p.status === 'PENDING' ? 'CHỜ THANH TOÁN' : p.status) : (orderStatuses[p.status] || p.status)}
                                                     </span>
                                                </td>
                                                <td className="py-3.5 text-center">
@@ -590,14 +716,22 @@ export default function Profile() {
                                                         </button>
                                                     )}
                                                     {!p.is_invoice && p.status === 'SHIPPING' && (
-                                                        <button onClick={() => handleConfirmReceipt(p.order_id)} className="bg-gold text-mahogany-deep px-3 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-gold-bright rounded-sm shadow-sm">
-                                                            Đã nhận hàng
-                                                        </button>
+                                                        <div className="flex items-center justify-center gap-1.5">
+                                                            <button disabled={!!confirmingOrder} onClick={() => handleConfirmReceipt(p.order_id)} className="bg-gold text-mahogany-deep px-2.5 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-gold-bright rounded-sm shadow-sm">
+                                                                {confirmingOrder === p.order_id ? 'Đang xử lý…' : 'Đã nhận hàng'}
+                                                            </button>
+                                                            <button disabled={!!confirmingOrder} onClick={() => setShowDisputeModal(p.order_id)} className="border border-seal text-seal px-2.5 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-red-50 rounded-sm">
+                                                                Khiếu nại
+                                                            </button>
+                                                        </div>
                                                     )}
-                                                    {!p.is_invoice && p.status === 'RECEIVED' && (
+                                                    {!p.is_invoice && (p.status === 'RECEIVED' || (p.status === 'COMPLETED' && !p.has_review)) && (
                                                         <button onClick={() => setShowReviewModal(p.order_id)} className="border border-mahogany text-mahogany px-3 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-mahogany hover:text-white rounded-sm transition-colors">
                                                             Đánh giá
                                                         </button>
+                                                    )}
+                                                    {!p.is_invoice && p.status === 'DISPUTED' && (
+                                                        <span className="text-[10px] font-semibold text-amber-700">Chờ Admin xử lý</span>
                                                     )}
                                                </td>
                                            </tr>
@@ -632,12 +766,15 @@ export default function Profile() {
                                    <tbody>
                                        {sales.map(s => (
                                            <tr key={s.order_id} className="border-b border-borderline/60 hover:bg-parchment/40 text-sm">
-                                               <td className="py-3.5 font-serif font-bold text-charcoal">{s.auction_name}</td>
+                                               <td className="py-3.5 font-serif font-bold text-charcoal">
+                                                    <div>{s.auction_name}</div>
+                                                    <DisputeResult order={s} />
+                                               </td>
                                                <td className="py-3.5 text-muted text-xs">{s.created_at}</td>
                                                <td className="py-3.5 text-right font-serif font-bold text-mahogany">{s.total_amount.toLocaleString('vi-VN')} đ</td>
                                                <td className="py-3.5 text-center">
                                                     <span className="text-[9px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-sm border border-borderline text-charcoal bg-parchment">
-                                                        {s.status}
+                                                        {orderStatuses[s.status] || s.status}
                                                     </span>
                                                </td>
                                                <td className="py-3.5 text-center">

@@ -258,7 +258,7 @@ def list_resource(
             searchable = []
         elif resource == "disputes":
             users = [x["_id"] for x in db.users.find({"$or": [{"full_name": rx}, {"email": rx}]}, {"_id": 1})]
-            search_clause = {"$or": [{"reason": rx}, {"description": rx}, {"status": rx}, {"user_id": {"$in": users}}]}
+            search_clause = {"$or": [{"reason": rx}, {"description": rx}, {"resolution_reason": rx}, {"status": rx}, {"user_id": {"$in": users}}]}
             query = {"$and": [query, search_clause]} if query else search_clause
             searchable = []
         elif resource == "orders":
@@ -331,6 +331,8 @@ def list_resource(
             if resource == "disputes":
                 order = db.orders.find_one({"_id": row.get("order_id")}) or {}
                 item["order_status"] = order.get("status", "")
+                item["order_total_amount"] = order.get("total_amount")
+                item["evidence_urls"] = [x for x in str(row.get("evidence_url") or "").split(",") if x]
         elif resource == "wallets":
             item.pop("pin_code", None)
             if row.get("user_id"):
@@ -494,13 +496,11 @@ async def resolve_dispute(dispute_id: str, payload: DisputeResolutionInput, admi
 
     db = SessionLocal()
     try:
-        if not payload.resolution.strip():
-            raise HTTPException(status_code=422, detail="Cần nhập lý do phân xử")
-        previous = get_mongo_db().disputes.find_one({"_id": dispute_id})
-        if not previous:
-            raise HTTPException(status_code=404, detail="Không tìm thấy khiếu nại")
-        result = await resolve_domain_dispute(dispute_id, ResolveDisputeRequest(decision=payload.decision.value, reason=payload.resolution), admin, db)
-        return result
+        reason = payload.resolution.strip()
+        if len(reason) < 3:
+            raise HTTPException(422, "Lý do quyết định phải có ít nhất 3 ký tự.")
+        request = ResolveDisputeRequest(decision=payload.decision.value, reason=reason)
+        return await resolve_domain_dispute(dispute_id, request, admin, db)
     finally:
         db.close()
 

@@ -1,19 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from app.core.database import Session
+import uuid
+from contextlib import contextmanager
+from datetime import date, datetime
+from decimal import Decimal
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from app.core.database import Session, get_mongo_db
 from app.api.dependencies import get_db, get_current_user, get_current_admin
-from app.models.user import User
-from app.models.enums import RecordStatus, OrderStatus, TransactionType
+from app.models.user import User, ReputationHistory
+from app.models.enums import RecordStatus, OrderStatus, WalletType
 from app.models.order import AuctionRecord, Order, Dispute, DisputeStatus
 from app.models.auction import Auction
-from app.models.financial import Wallet, WalletTransaction
-from app.services.wallet_service import release_deposit, execute_full_payment
+from app.models.financial import Wallet
+from app.services.wallet_service import (
+    release_deposit,
+    execute_full_payment,
+    settle_escrow,
+    is_order_disbursed,
+)
 from app.services.notification_service import send_notification
 from app.services.ekyc_service import EkycService
-from pydantic import BaseModel
-from datetime import date, datetime
-import asyncio
-from fastapi import UploadFile, File, Form
-from typing import List, Optional
 
 router = APIRouter(tags=["orders"])
 
@@ -63,7 +71,7 @@ def get_invoice_detail(
         primary_address = f"{a.address_line}, {a.ward}, {a.district}, {a.city}"
     
     # Lấy platform_fee từ phiên (đơn vị %)
-    platform_fee_pct = float(auction.platform_fee) if auction.platform_fee else 0.0
+    platform_fee_pct = float(auction.platform_fee) if auction.platform_fee is not None else 5.0
     winning_price = float(auction.current_price)
     deposit = float(auction.deposit_amount)
     platform_fee_amount = winning_price * (platform_fee_pct / 100)
@@ -110,7 +118,6 @@ async def checkout_invoice(
     db: Session = Depends(get_db)
 ):
     try:
-        # Bước 1: Khóa (Lock) biên bản hiện tại tránh Double-spending
         # Thử tìm theo auction_record.id trước
         record = db.query(AuctionRecord).filter(
             AuctionRecord.id == invoice_id
@@ -129,7 +136,7 @@ async def checkout_invoice(
         if str(record.user_id) != str(current_user.id):
             raise HTTPException(status_code=403, detail="Chỉ người trúng thầu (Winner) mới được phép thanh toán biên bản này")
             
-        if record.status != RecordStatus.PENDING:
+        if record.status != RecordStatus.PENDING or record.processing_token:
             raise HTTPException(status_code=400, detail="Biên bản không ở trạng thái CHO_THANH_TOAN")
             
         auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
@@ -137,7 +144,8 @@ async def checkout_invoice(
             raise HTTPException(status_code=500, detail="Có lỗi khi truy xuất thông tin phiên đối chiếu")
             
         # Bước 2: Xử lý tiền tệ và bảo mật PIN
-        wallet = db.query(Wallet).filter(Wallet.user_id == current_user.id).first()
+        wallet = db.query(Wallet).filter(Wallet.user_id == current_user.id,
+                                         Wallet.wallet_type == WalletType.USER_WALLET).first()
         if not wallet or not wallet.pin_code:
             raise HTTPException(status_code=400, detail="Bạn chưa thiết lập mã PIN bảo mật cho ví. Vui lòng thiết lập tại Hồ sơ trước khi thanh toán.")
             
@@ -147,19 +155,24 @@ async def checkout_invoice(
 
         tong_tien_hang = auction.current_price
         tien_coc_da_giu = auction.deposit_amount
-        so_tien_con_lai = tong_tien_hang - tien_coc_da_giu
-        
-        # 2a. Gỡ cọc: Tự động chuyển TienCoc từ Đóng Băng về lại Số Dư Khả Dụng
-        release_deposit(db, user_id=str(current_user.id), amount=tien_coc_da_giu, reference_id=f"refund_dep_{invoice_id}")
-        
-        # 2b. Thanh toán Escrow: Rút toàn bộ tiền hàng từ user -> Đưa vào ví hệ thống
-        execute_full_payment(db, user_id=str(current_user.id), amount=tong_tien_hang, reference_id=f"pay_escrow_{invoice_id}")
-        
+        execute_full_payment(db, record, tong_tien_hang, tien_coc_da_giu)
+
         # Bước 3: Cập nhật Trạng thái Biên Bản
         record.status = RecordStatus.SUCCESS
         
+        # Ghi đơn cùng giao dịch thanh toán trước khi xử lý các cọc dự phòng.
+        new_order = Order(
+            auction_record_id=record.id,
+            total_amount=tong_tien_hang,
+            created_at=date.today(),
+            status=OrderStatus.PENDING_SHIP,
+            shipping_address=payload.dia_chi_giao_hang,
+            note=payload.ghi_chu,
+        )
+        db.add(new_order)
+        db.commit()
+
         # Bước 4: Hoàn cọc cho những người tham gia khác (Hạng 2, Hạng 3)
-        # Vì khi chốt phiên, chúng ta giam cọc Top 3. Giờ Top 1 đã trả tiền thì phải nhả cọc cho Top 2, 3.
         from app.models.auction import Bid
         top_bids = db.query(Bid).filter(Bid.auction_id == auction.id).order_by(Bid.bid_amount.desc()).all()
         unique_bidders = []
@@ -169,30 +182,18 @@ async def checkout_invoice(
                 unique_bidders.append(b.user_id)
                 seen_users.add(b.user_id)
         
-        # Nhả cọc cho Rank 2 và Rank 3 (nếu có)
-        other_winners = unique_bidders[1:3] # Lấy Hạng 2 và 3
+        # Chỉ nhả cọc cho các hạng dự phòng sau người đã thanh toán.
+        rank = record.winning_rank or 1
+        other_winners = unique_bidders[rank:3]
         for other_uid in other_winners:
             try:
                 # Kiểm tra xem họ có đang bị giam cọc không để tránh lỗi
                 release_deposit(db, user_id=str(other_uid), amount=auction.deposit_amount, reference_id=f"refund_others_{auction.id}")
-            except:
-                pass # Nếu họ đã được hoàn trước đó hoặc có lỗi thì bỏ qua
+            except HTTPException as exc:
+                if exc.status_code not in (400, 404):
+                    raise
         
-        # Bước 5: Chuyển hoá Biên bản thành Đơn Hàng Vận Chuyển (Order Table)
-        new_order = Order(
-            auction_record_id=record.id,
-            total_amount=tong_tien_hang,
-            created_at=date.today(),
-            status=OrderStatus.PENDING_SHIP,
-            shipping_address=payload.dia_chi_giao_hang,
-            note=payload.ghi_chu
-        )
-        db.add(new_order)
-        
-        # Commit Database cứng
-        db.commit()
-
-        # Bước 6: Thông báo cho Người bán
+        # Thông báo cho người bán
         seller_id = str(auction.user_id)
         send_notification(
             db, 
@@ -225,29 +226,20 @@ async def update_shipping(
     db: Session = Depends(get_db)
 ):
     try:
-        # Load kèm relation AuctionRecord->Auction để ktra quền
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
-        if not order:
-            raise HTTPException(status_code=404, detail="Không tìm thấy Đơn hàng vận chuyển")
-            
-        record = db.query(AuctionRecord).filter(AuctionRecord.id == order.auction_record_id).first()
-        auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
-        
+        order, record, auction = _order_details(db, order_id)
         if str(auction.user_id) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="Chỉ có Người bán sản phẩm mới được cấp nhật vận đơn")
+            raise HTTPException(status_code=403, detail="Chỉ có Người bán sản phẩm mới được cập nhật vận đơn")
             
         if order.status != OrderStatus.PENDING_SHIP:
             raise HTTPException(status_code=400, detail="Đơn hàng này không ở trạng thái Cho Giao Hàng")
             
-        # Cập nhật thông tin
-        order.status = OrderStatus.SHIPPING
-        order.shipping_provider = payload.carrier_name
-        order.shipping_code = payload.tracking_number
-        order.shipped_at = datetime.now()
-        order.estimated_delivery_date = payload.estimated_delivery
-        
-        db.commit()
-        
+        with _process_order(db, order):
+            order.status = OrderStatus.SHIPPING
+            order.shipping_provider = payload.carrier_name
+            order.shipping_code = payload.tracking_number
+            order.shipped_at = datetime.now()
+            order.estimated_delivery_date = payload.estimated_delivery
+
         # Bắn Notification cho Người Mua
         buyer_id = str(record.user_id)
         send_notification(
@@ -259,7 +251,7 @@ async def update_shipping(
             reference_id=str(order.id)
         )
         
-        return {"message": "Đã cập nhật vận đơn thành công. Trạng thái dơn hàng đã chuyển sang SHIPPING."}
+        return {"message": "Đã cập nhật vận đơn thành công. Trạng thái đơn hàng đã chuyển sang SHIPPING."}
         
     except HTTPException as e:
         db.rollback()
@@ -268,344 +260,249 @@ async def update_shipping(
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Lỗi hệ thống máy chủ vận đơn: {str(e)}")
 
+def _calculate_payout(order: Order, auction: Auction):
+    if order.total_amount is None or order.total_amount <= 0:
+        raise HTTPException(409, "Giá trị đơn hàng không hợp lệ.")
+    percentage = auction.platform_fee if auction.platform_fee is not None else Decimal("5")
+    fee = (order.total_amount * percentage / 100).quantize(Decimal("0.01"))
+    return fee, order.total_amount - fee
+
+
+def _order_details(db, order_id, buyer=None):
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(404, "Đơn hàng không tồn tại.")
+    record = db.query(AuctionRecord).filter(AuctionRecord.id == order.auction_record_id).first()
+    if not record:
+        raise HTTPException(409, "Không tìm thấy biên bản trúng đấu giá.")
+    if buyer and record.user_id != buyer.id:
+        raise HTTPException(403, "Chỉ người mua mới có quyền thực hiện thao tác này.")
+    auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
+    if not auction or not auction.user_id:
+        raise HTTPException(409, "Không xác định được phiên đấu giá và người bán.")
+    return order, record, auction
+
+
+def _check_shipping(db, order):
+    if order.status != OrderStatus.SHIPPING:
+        raise HTTPException(409, "Chỉ có thể xác nhận hoặc khiếu nại đơn đang giao.")
+    if db.query(Dispute).filter(Dispute.order_id == order.id).first():
+        raise HTTPException(409, "Đơn hàng đã có khiếu nại.")
+
+
+@contextmanager
+def _process_order(db, order):
+    """Chỉ một yêu cầu được xử lý trạng thái vừa đọc, kể cả sau khi tải ảnh."""
+    if order.processing_token:
+        raise HTTPException(409, "Đơn đang được xử lý. Vui lòng tải lại.")
+    orders = get_mongo_db().orders
+    token = uuid.uuid4().hex
+    claim = orders.update_one(
+        {"_id": order.id, "status": order.status.value, "rating_score": order.rating_score,
+         "processing_token": None},
+        {"$set": {"processing_token": token}},
+    )
+    if not claim.modified_count:
+        raise HTTPException(409, "Đơn đang được xử lý hoặc đã thay đổi. Vui lòng tải lại.")
+    try:
+        yield
+    except HTTPException:
+        # Chỉ bỏ khóa khi kiểm tra nghiệp vụ thất bại trước khi chuyển tiền.
+        orders.update_one({"_id": order.id, "processing_token": token}, {"$unset": {"processing_token": ""}})
+        raise
+    # MongoSession thay thế đơn bằng bản đã cập nhật, đồng thời xóa token.
+    # Nếu lỗi ghi giữa chừng, giữ khóa để tránh chi tiền lần nữa.
+    db.commit()
+
+
+def _notify_all_admins(db, dispute):
+    mongo = get_mongo_db()
+    admin_roles = mongo.roles.distinct("_id", {"name": "ADMIN"})
+    accounts = mongo.account_roles.distinct("account_id", {"role_id": {"$in": admin_roles}})
+    for user in mongo.users.find({"account_id": {"$in": accounts}}, {"_id": 1}):
+        send_notification(
+            db, str(user["_id"]), "Đơn hàng có khiếu nại mới",
+            f"Đơn {dispute.order_id[:8]} cần xem xét. Lý do: {dispute.reason}",
+            "admin_dispute_alert", str(dispute.id),
+        )
+
+
+def _change_reputation(db, user_id, delta, reason):
+    user = db.query(User).filter(User.id == user_id).first()
+    if user:
+        old_score = user.reputation_score
+        user.reputation_score = max(0, min(100, old_score + delta))
+        db.add(ReputationHistory(
+            user_id=user.id, score_change=user.reputation_score - old_score,
+            reason=reason, created_at=date.today(),
+        ))
+
+
 @router.post("/orders/{order_id}/confirm-receipt")
 async def confirm_receipt(
     order_id: str,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    try:
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
-        if not order:
-            raise HTTPException(status_code=404, detail="Order không tồn tại")
-            
-        record = db.query(AuctionRecord).filter(AuctionRecord.id == order.auction_record_id).first()
-        
-        if str(record.user_id) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="Chỉ người mua mới có quyền xác nhận nhận hàng")
-            
-        if order.status != OrderStatus.SHIPPING:
-            raise HTTPException(status_code=400, detail="Đơn hàng phải ở trạng thái Đang giao mới có thể xác nhận")
-            
-        order.status = OrderStatus.RECEIVED
+    order, record, auction = _order_details(db, order_id, current_user)
+    _check_shipping(db, order)
+    fee, payout = _calculate_payout(order, auction)
+    with _process_order(db, order):
+        settle_escrow(db, order, record, seller_id=auction.user_id, platform_fee=fee)
+        order.status = OrderStatus.COMPLETED
         order.received_at = datetime.now()
-        db.commit()
-        
-        return {"message": "Xác nhận đã nhận hàng thành công. Bây giờ bạn có thể để lại đánh giá."}
-    except HTTPException as e:
-        db.rollback()
-        raise e
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Lỗi xác nhận nhận hàng: {str(e)}")
+
+    send_notification(
+        db, auction.user_id, "Giải ngân thành công",
+        f"Người mua đã nhận đơn {order_id[:8]}. Bạn nhận {payout:,} VNĐ sau khi trừ phí sàn {fee:,} VNĐ.",
+        "order_completed", order.id,
+    )
+    return {
+        "message": "Đã xác nhận nhận hàng và giải ngân cho người bán.",
+        "payout": float(payout), "platform_fee": float(fee),
+    }
+
 
 class CompleteOrderRequest(BaseModel):
-    rating: int
+    rating: int = Field(ge=1, le=5)
     comment: str
+
 
 @router.post("/orders/{order_id}/complete")
 async def complete_order(
     order_id: str,
     payload: CompleteOrderRequest,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    try:
-        # 1. Ktra
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
-        if not order:
-            raise HTTPException(status_code=404, detail="Order không tồn tại")
-            
-        record = db.query(AuctionRecord).filter(AuctionRecord.id == order.auction_record_id).first()
-        auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
-        
-        # Chỉ người Mua (Chủ biên bản) mới được xác nhận Hoàn tất
-        if str(record.user_id) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="Chỉ Người mua mới có quyền hoàn tất đơn hàng")
-            
-        if order.status != OrderStatus.RECEIVED:
-            raise HTTPException(status_code=400, detail="Bạn phải xác nhận đã nhận hàng trước khi đánh giá!")
-            
-        # 2. Xử lý Rating & Uy tín
+    order, record, auction = _order_details(db, order_id, current_user)
+    if order.status not in (OrderStatus.RECEIVED, OrderStatus.COMPLETED):
+        raise HTTPException(409, "Bạn phải xác nhận nhận hàng trước khi đánh giá.")
+    if order.rating_score is not None:
+        raise HTTPException(409, "Đơn hàng này đã được đánh giá.")
+    if db.query(Dispute).filter(Dispute.order_id == order.id, Dispute.status == DisputeStatus.PENDING).first():
+        raise HTTPException(409, "Đơn hàng đang có khiếu nại chờ xử lý.")
+
+    fee, payout = _calculate_payout(order, auction)
+    with _process_order(db, order):
+        # Chỉ đơn RECEIVED của phiên bản cũ mới còn chờ giải ngân lúc đánh giá.
+        legacy_payout = order.status == OrderStatus.RECEIVED and not is_order_disbursed(db, order.id)
+        if legacy_payout:
+            settle_escrow(db, order, record, seller_id=auction.user_id, platform_fee=fee)
         order.rating_score = payload.rating
         order.review_content = payload.comment
-        order.review_date = datetime.now().date()
+        order.review_date = date.today()
         order.status = OrderStatus.COMPLETED
-        
-        # Uy tín (Seller)
-        from app.models.user import ReputationHistory
-        seller = db.query(User).filter(User.id == auction.user_id).first()
-        if seller:
-            score_diff = (payload.rating - 3) * 2 # VD 5 sao = 4, 1 sao = -4
-            new_reputation = seller.reputation_score + score_diff
-            new_reputation = max(0, min(100, new_reputation)) # Kẹp mốc 0-100
-            
-            # Tính toán lượng thay đổi thực thế
-            actual_diff = new_reputation - seller.reputation_score
-            seller.reputation_score = new_reputation
-            
-            db.add(ReputationHistory(
-                user_id=seller.id,
-                score_change=actual_diff,
-                reason=f"Nhận đánh giá {payload.rating} Sao từ Đơn hàng {order.id}",
-                created_at=datetime.now().date()
-            ))
-            
-        # 3. Chia tiền hệ thống
-        from decimal import Decimal
-        tong_tien = order.total_amount
-        
-        # Bắt linh động phí sàn từ cột platform_fee lưu tại thời điểm mở phiên (VD: 10 nghĩa là 10%)
-        phi_phan_tram = (auction.platform_fee / Decimal('100.0')) if auction.platform_fee is not None else Decimal('0.05')
-        
-        phi_san = tong_tien * phi_phan_tram
-        tien_nguoi_ban = tong_tien - phi_san
-        
-        from app.services.wallet_service import disburse_escrow
-        disburse_escrow(db, seller_id=str(auction.user_id), platform_fee=phi_san, seller_receive=tien_nguoi_ban, reference_id=str(order.id))
-        
-        db.commit()
-        
-        # 4. Gửi báo hỷ cho Seller
-        send_notification(
-            db,
-            user_id=str(auction.user_id),
-            title="Giải ngân thành công",
-            message=f"Đơn hàng {order_id[:8]} đã hoàn tất! Bạn đã nhận được {tien_nguoi_ban} VNĐ vào ví.",
-            notification_type="order_completed",
-            reference_id=str(order.id)
-        )
-        
-        return {"message": "Xác nhận nhận hàng thành công!", "payout": tien_nguoi_ban}
-        
-    except HTTPException as e:
-        db.rollback()
-        raise e
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Lỗi hệ thống giải ngân: {str(e)}")
+        _change_reputation(db, auction.user_id, (payload.rating - 3) * 2,
+                           f"Nhận đánh giá {payload.rating} sao từ đơn hàng {order.id}")
+    if legacy_payout:
+        send_notification(db, auction.user_id, "Giải ngân thành công",
+                          f"Bạn nhận {payout:,} VNĐ từ đơn {order.id[:8]}.", "order_completed", order.id)
+    return {"message": "Đã gửi đánh giá.", "payout": float(payout)}
+
 
 @router.post("/orders/{order_id}/dispute")
 async def create_dispute(
     order_id: str,
-    reason: str = Form(...),
-    description: str = Form(...),
-    evidence_images: List[UploadFile] = File(...),
+    reason: str = Form(..., max_length=1000),
+    description: str = Form(..., max_length=2000),
+    evidence_images: Optional[List[UploadFile]] = File(None),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    try:
-        # 1. Ktra
-        order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
-        if not order:
-            raise HTTPException(status_code=404, detail="Order không tồn tại")
-            
-        record = db.query(AuctionRecord).filter(AuctionRecord.id == order.auction_record_id).first()
-        auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
-        
-        # Quyền hạn Mua
-        if str(record.user_id) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="Chỉ Người mua mới có quyền tạo Khiếu nại")
-            
-        if order.status != OrderStatus.SHIPPING:
-            raise HTTPException(status_code=400, detail="Không thể khiếu nại lúc này vì sản phẩm chưa bắt đầu đi giao!")
-            
-        # 2. Xử lý ảnh ImgBB
-        upload_tasks = []
-        for idx, img in enumerate(evidence_images):
-            img_bytes = await img.read()
-            filename = f"dispute_{order_id[:5]}_{int(datetime.now().timestamp())}_{idx}.jpg"
-            upload_tasks.append(EkycService.upload_image(img_bytes, filename))
-            
-        uploaded_urls = await asyncio.gather(*upload_tasks)
-        if None in uploaded_urls:
-            raise HTTPException(status_code=500, detail="Lỗi phía thứ 3 (ImgBB): Không thể đính kèm bằng chứng!")
-            
-        evidence_chain = ",".join(uploaded_urls)
-        
-        # 3. Kích hoạt báo động Khẩn (Cập nhật DB)
+    order, _, auction = _order_details(db, order_id, current_user)
+    _check_shipping(db, order)
+    if not reason.strip() or not description.strip():
+        raise HTTPException(422, "Vui lòng nhập lý do và mô tả chi tiết khiếu nại.")
+
+    uploaded_urls = []
+    for img in evidence_images or []:
+        if not img.filename:
+            continue
+        extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(img.content_type)
+        if not extension:
+            raise HTTPException(422, "Bằng chứng phải là ảnh JPEG, PNG hoặc WebP.")
+        filename = f"dispute_{uuid.uuid4().hex}.{extension}"
+        url = await EkycService.upload_image(await img.read(), filename)
+        if not url:
+            raise HTTPException(502, "Không thể tải ảnh bằng chứng khiếu nại.")
+        uploaded_urls.append(url)
+
+    dispute = Dispute(
+        order_id=order.id, user_id=current_user.id,
+        reason=reason.strip(), description=description.strip(),
+        evidence_url=",".join(uploaded_urls), status=DisputeStatus.PENDING,
+        created_at=datetime.now(),
+    )
+    with _process_order(db, order):
         order.status = OrderStatus.DISPUTED
-        
-        from app.models.order import Dispute, DisputeStatus
-        new_dispute = Dispute(
-            order_id=order.id,
-            user_id=current_user.id,
-            reason=reason,
-            description=description,
-            evidence_url=evidence_chain,
-            status=DisputeStatus.PENDING,
-            created_at=datetime.now().date()
-        )
-        db.add(new_dispute)
-        
-        db.commit()
-        
-        # 4. Phát Noti
-        send_notification(
-            db, user_id=str(auction.user_id),
-            title="Sự cố đơn hàng!",
-            message=f"CẢNH BÁO: Đơn hàng {order_id[:8]} đã bị người mua khiếu nại. Vui lòng vào trang Quản lý khiếu nại để giải trình.",
-            notification_type="order_disputed",
-            reference_id=str(new_dispute.id)
-        )
-        
-        from app.core.config import settings
-        send_notification(
-            db, user_id=settings.ADMIN_SYSTEM_ID,
-            title="Đơn hàng dính khiếu nại",
-            message=f"Có khiếu nại mới cho Đơn hàng {order_id[:8]}.",
-            notification_type="admin_dispute_alert",
-            reference_id=str(new_dispute.id)
-        )
-        
-        return {"message": "Gửi hồ sơ khiếu nại thành công. Tiền sẽ được đóng băng tịt tại ví Escrow chờ Admin phán xử!"}
-        
-    except HTTPException as e:
-        db.rollback()
-        raise e
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Lỗi lập khiếu nại: {str(e)}")
+        db.add(dispute)
+
+    send_notification(
+        db, auction.user_id, "Đơn hàng có khiếu nại",
+        f"Người mua khiếu nại đơn {order_id[:8]} ({dispute.reason}). Sàn giữ tiền chờ Admin xử lý.",
+        "order_disputed", dispute.id,
+    )
+    _notify_all_admins(db, dispute)
+    return {"message": "Đã gửi khiếu nại. Sàn giữ tiền chờ Admin xử lý.", "dispute_id": dispute.id}
+
 
 class ResolveDisputeRequest(BaseModel):
-    decision: str # 'RESOLVED' hoặc 'REJECTED'
-    reason: Optional[str] = None
+    decision: str
+    reason: Optional[str] = Field(default=None, max_length=2000)
+
 
 @router.patch("/admin/disputes/{dispute_id}/resolve")
 async def resolve_dispute(
     dispute_id: str,
     payload: ResolveDisputeRequest,
-    admin_user: User = Depends(get_current_admin), # Bức tường bảo mật Admin
-    db: Session = Depends(get_db)
+    admin_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
 ):
-    try:
-        if payload.decision not in ("RESOLVED", "REJECTED"):
-            raise HTTPException(status_code=400, detail="Quyết định tòa án chỉ được gửi 'RESOLVED' (Mua Thắng) hoặc 'REJECTED' (Bán Thắng)")
-            
-        dispute = db.query(Dispute).filter(Dispute.id == dispute_id).with_for_update().first()
-        if not dispute:
-            raise HTTPException(status_code=404, detail="Hồ sơ khiếu nại không tồn tại")
-            
-        if dispute.status != DisputeStatus.PENDING:
-            raise HTTPException(status_code=400, detail="Tranh chấp này đã được phân xử qua Tòa trước đó, cấm sửa đổi bổ sung!")
-            
-        order = db.query(Order).filter(Order.id == dispute.order_id).with_for_update().first()
-        if order.status != OrderStatus.DISPUTED:
-            raise HTTPException(status_code=400, detail="Sync lỗi: Order không nằm ở chế độ tranh chấp")
-            
-        record = db.query(AuctionRecord).filter(AuctionRecord.id == order.auction_record_id).first()
-        auction = db.query(Auction).filter(Auction.id == record.auction_id).first()
-        
-        buyer_id = str(record.user_id)
-        seller_id = str(auction.user_id)
-        from app.core.config import settings
-        
-        if payload.decision == "RESOLVED":
-            # KỊCH BẢN 1: MUA THẮNG
-            escrow_wallet = db.query(Wallet).filter(Wallet.user_id == settings.ESCROW_SYSTEM_ID).with_for_update().first()
-            buyer_wallet = db.query(Wallet).filter(Wallet.user_id == buyer_id).with_for_update().first()
-            
-            if escrow_wallet.available_balance < order.total_amount:
-                 raise HTTPException(status_code=500, detail="Qũy Escrow thiếu âm tiền để Refun Mua Thắng")
-                 
-            # 1. Hoàn 100% tiền lại cho Mua
-            escrow_wallet.available_balance -= order.total_amount
-            buyer_wallet.available_balance += order.total_amount
-            db.add(WalletTransaction(
-                destination_wallet_id=buyer_wallet.id,
-                source_wallet_id=escrow_wallet.id,
-                transaction_type=TransactionType.REFUND,
-                amount=order.total_amount,
-                reference_id=f"dp_resolv_{dispute.id}",
-                transaction_time=datetime.now()
-            ))
-            
-            # 2. Chuyển trạng thái
+    from app.api.admin import _audit
+
+    if payload.decision not in ("RESOLVED", "REJECTED"):
+        raise HTTPException(422, "Vui lòng chọn chấp nhận hoặc từ chối khiếu nại.")
+    accepted = payload.decision == "RESOLVED"
+    reason = (payload.reason or "").strip()
+    if not accepted and len(reason) < 3:
+        raise HTTPException(422, "Lý do từ chối phải có ít nhất 3 ký tự.")
+    reason = reason or "Admin chấp nhận khiếu nại của người mua."
+    dispute = db.query(Dispute).filter(Dispute.id == dispute_id).first()
+    if not dispute:
+        raise HTTPException(404, "Hồ sơ khiếu nại không tồn tại.")
+    if dispute.status != DisputeStatus.PENDING:
+        raise HTTPException(409, "Khiếu nại này đã được xử lý.")
+    order, record, auction = _order_details(db, dispute.order_id)
+    buyer_id, seller_id = record.user_id, auction.user_id
+    if order.status != OrderStatus.DISPUTED or buyer_id != dispute.user_id:
+        raise HTTPException(409, "Đơn hàng không khớp với hồ sơ khiếu nại.")
+
+    with _process_order(db, order):
+        if accepted:
+            settle_escrow(db, order, record, dispute_id=dispute.id)
             order.status = OrderStatus.REFUNDED
-            dispute.status = DisputeStatus.RESOLVED
-            
-            # 3. Phạt Người Bán Uy Tín
-            from app.models.user import ReputationHistory
-            db.add(ReputationHistory(
-                user_id=seller_id,
-                score_change=-30,
-                reason=f"Tòa phán Quyết Thua Tranh chấp Lô hàng {order.id[:5]}: Sản phẩm móp méo, gian lận",
-                created_at=datetime.now().date()
-            ))
-            seller = db.query(User).filter(User.id == seller_id).first()
-            if seller:
-                 seller.reputation_score = max(0, seller.reputation_score - 30)
-                 
-            db.commit()
-            
-            # 4. Bắn Socket
-            send_notification(
-                db, user_id=buyer_id, title="Khiếu nại Thành Công",
-                message="Tòa Án phán quyết bạn Thắng Kiện! Người bán có dấu hiệu sai phạm, tiền đã hoàn tất vào Ví của bạn.",
-                notification_type="court_decision"
-            )
-            send_notification(
-                db, user_id=seller_id, title="Khiếu nại Thất Bại",
-                message=f"Tòa Án phán quyết Bạn Thua Kiện. Bằng chứng vi phạm rõ ràng, điểm Uy tín bị trừ nặng (-30).",
-                notification_type="court_decision"
-            )
-            db.commit()
-            from app.api.admin import _audit
-            _audit(admin_user, "dispute.resolve", "dispute", str(dispute.id), before={"status": "PENDING"}, after={"status": "RESOLVED"}, reason=payload.reason or payload.decision)
-            return {"message": "Admin xử Tòa Án thành công - NGƯỜI MUA THẮNG KIỆN!"}
-            
-        elif payload.decision == "REJECTED":
-            # KỊCH BẢN 2: BÁN THẮNG - NGƯỜI MUA VU KHỐNG HOẶC ĐÒI HỎI QUÁ ĐÁNG
-            # 1. Giải ngân tiền giống y UC 8
-            from decimal import Decimal
-            tong_tien = order.total_amount
-            phi_phan_tram = (auction.platform_fee / Decimal('100.0')) if auction.platform_fee is not None else Decimal('0.05')
-            phi_san = tong_tien * phi_phan_tram
-            tien_nguoi_ban = tong_tien - phi_san
-            
-            from app.services.wallet_service import disburse_escrow
-            disburse_escrow(db, seller_id=seller_id, platform_fee=phi_san, seller_receive=tien_nguoi_ban, reference_id=str(order.id))
-            
-            # 2. Rẻ nhánh Trạng thái
+            _change_reputation(db, seller_id, -30, f"Khiếu nại đơn {order.id[:8]} được chấp nhận: {reason}")
+            title = "Khiếu nại được chấp nhận"
+            outcome = f"Đã hoàn 100% tiền đơn {order.id[:8]} ({order.total_amount:,} VNĐ) vào ví người mua."
+        else:
+            fee, payout = _calculate_payout(order, auction)
+            settle_escrow(db, order, record, seller_id=seller_id, platform_fee=fee, dispute_id=dispute.id)
             order.status = OrderStatus.COMPLETED
-            dispute.status = DisputeStatus.REJECTED
-            
-            # 3. Kỷ luật nặng kẻ tố cáo láo (Người Mua)
-            from app.models.user import ReputationHistory
-            db.add(ReputationHistory(
-                user_id=buyer_id,
-                score_change=-10,
-                reason=f"Tòa phán Quyết Thua Tranh chấp Lô hàng {order.id[:5]}: Khiếu nại sai sự thật, hạch sách",
-                created_at=datetime.now().date()
-            ))
-            buyer = db.query(User).filter(User.id == buyer_id).first()
-            if buyer:
-                 buyer.reputation_score = max(0, buyer.reputation_score - 10)
-                 
-            db.commit()
-            
-            # 4. Bắn mỏ
-            send_notification(
-                db, user_id=seller_id, title="Đòi lại công bằng!",
-                message=f"Tòa chối bỏ vô lý của Người Mua. Đơn hàng {order.id[:5]} hoàn tất, tiền đã tuồn về Ví bạn an toàn.",
-                notification_type="court_decision"
-            )
-            send_notification(
-                db, user_id=buyer_id, title="Khiếu nại Bị Bác Bỏ",
-                message=f"Phán quyết: Bạn vu khống vô lý. Kỷ luật (-10 Điểm). Tiền Escrow đã được rót về nhà Bán. Cảnh cáo!",
-                notification_type="court_decision"
-            )
-            db.commit()
-            from app.api.admin import _audit
-            _audit(admin_user, "dispute.resolve", "dispute", str(dispute.id), before={"status": "PENDING"}, after={"status": "REJECTED"}, reason=payload.reason or payload.decision)
-            return {"message": "Admin xử Tòa Án thành công - NGƯỜI BÁN ĐƯỢC GIẢI OAN!"}
-            
-    except HTTPException as e:
-        db.rollback()
-        raise e
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Lỗi tòa án Admin tối cao: {str(e)}")
+            title = "Khiếu nại bị từ chối"
+            outcome = f"Đã giải ngân {payout:,} VNĐ cho người bán đơn {order.id[:8]} sau khi trừ phí sàn {fee:,} VNĐ."
+
+        dispute.status = DisputeStatus(payload.decision)
+        dispute.resolution_reason = reason
+        dispute.resolved_by = admin_user.id
+        dispute.resolved_at = datetime.now()
+
+    _audit(admin_user, "dispute.resolve", "dispute", dispute.id, before={"status": "PENDING"},
+           after={"status": payload.decision, "order_status": order.status.value}, reason=reason)
+    for user_id in (buyer_id, seller_id):
+        send_notification(db, user_id, title, f"{outcome} Lý do: {reason}", "court_decision", order.id)
+    return {"message": outcome}
+
 
 @router.get("/orders/me/purchases")
 def get_my_purchases(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -614,6 +511,9 @@ def get_my_purchases(current_user: User = Depends(get_current_user), db: Session
     for r in records:
         order = db.query(Order).filter(Order.auction_record_id == r.id).first()
         auction = db.query(Auction).filter(Auction.id == r.auction_id).first()
+        latest_dispute = None
+        if order:
+            latest_dispute = db.query(Dispute).filter(Dispute.order_id == order.id).order_by(Dispute.created_at.desc()).first()
         if auction:
             results.append({
                 "invoice_id": str(r.id),
@@ -622,7 +522,11 @@ def get_my_purchases(current_user: User = Depends(get_current_user), db: Session
                 "total_amount": float(order.total_amount) if order else float(auction.current_price - auction.deposit_amount),
                 "status": order.status.value if order else r.status.value,
                 "created_at": str(order.created_at) if order else str(r.created_at),
-                "is_invoice": not bool(order)
+                "is_invoice": not bool(order),
+                "has_review": bool(order and order.rating_score is not None),
+                "dispute_status": latest_dispute.status.value if latest_dispute else None,
+                "dispute_reason": latest_dispute.reason if latest_dispute else None,
+                "resolution_reason": getattr(latest_dispute, "resolution_reason", None) if latest_dispute else None,
             })
     return results
 
@@ -635,12 +539,16 @@ def get_my_sales(current_user: User = Depends(get_current_user), db: Session = D
         for r in records:
             order = db.query(Order).filter(Order.auction_record_id == r.id).first()
             if order:
+                latest_dispute = db.query(Dispute).filter(Dispute.order_id == order.id).order_by(Dispute.created_at.desc()).first()
                 results.append({
                     "order_id": str(order.id),
                     "auction_name": a.product.name if a.product else "",
                     "total_amount": float(order.total_amount),
                     "status": order.status.value,
-                    "created_at": str(order.created_at)
+                    "created_at": str(order.created_at),
+                    "dispute_status": latest_dispute.status.value if latest_dispute else None,
+                    "dispute_reason": latest_dispute.reason if latest_dispute else None,
+                    "resolution_reason": getattr(latest_dispute, "resolution_reason", None) if latest_dispute else None,
                 })
     return results
 
@@ -657,6 +565,9 @@ def get_all_disputes(admin_user: User = Depends(get_current_admin), db: Session 
             "description": d.description,
             "evidence_url": d.evidence_url,
             "status": d.status.value,
+            "resolution_reason": d.resolution_reason,
+            "resolved_by": d.resolved_by,
+            "resolved_at": d.resolved_at,
             "created_at": str(d.created_at)
         })
     return results
