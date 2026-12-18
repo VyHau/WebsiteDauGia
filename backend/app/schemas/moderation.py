@@ -54,6 +54,7 @@ def validate_safe_decision(result: GeminiModerationResult) -> str:
     if result.decision == "APPROVE" and (
         result.requires_human_review
         or result.suspected_prohibited_item
+        or bool(result.violations)
         or any(value is False for value in [tc.title_appropriate, tc.description_appropriate,
             tc.description_complete, tc.category_matches, ic.images_relevant,
             ic.image_matches_description, ic.category_matches, ic.image_quality_acceptable,

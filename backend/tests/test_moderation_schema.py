@@ -52,6 +52,9 @@ class ModerationDecisionTests(unittest.TestCase):
         payload["suspected_prohibited_item"] = True
         self.assertEqual(validate_safe_decision(GeminiModerationResult.model_validate(payload)), "REVIEW")
 
+    def test_violations_prevent_auto_approve(self):
+        self.assertEqual(validate_safe_decision(result(violations=["Ảnh mờ"])), "REVIEW")
+
 
 class GeminiProviderMockTests(unittest.TestCase):
     @staticmethod

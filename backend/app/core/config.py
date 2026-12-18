@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     GEMINI_FREE_TIER_DATA_CONSENT: bool = False
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     AI_MODERATION_ENABLED: bool = True
-    AUTO_APPROVAL_ENABLED: bool = False
+    AUTO_APPROVAL_ENABLED: bool = True
     AI_MODERATION_TIMEOUT: int = 60
     AI_MODERATION_MAX_RETRIES: int = 3
     AI_DAILY_REQUEST_LIMIT: int = 30
