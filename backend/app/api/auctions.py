@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
-from sqlalchemy.orm import Session
+from app.core.database import Session
 from app.api.dependencies import get_db, get_current_user
 from app.models.user import User
 from app.models.enums import UserVerificationStatus, ProductCondition, AuctionStatus
@@ -116,19 +116,23 @@ def get_auction_detail(auction_id: str, db: Session = Depends(get_db)):
         }
     }
 
+from app.services.bidding_service import hide_user_name
+
 @router.get("/{auction_id}/bids")
 def get_bid_history(auction_id: str, db: Session = Depends(get_db)):
-    bids = db.query(Bid).filter(Bid.auction_id == auction_id).order_by(Bid.bid_time.desc()).all()
-    # Để nặc danh một phần, ta che bớt tên User
+    bids = db.query(Bid).filter(Bid.auction_id == str(auction_id)).order_by(Bid.bid_time.desc()).all()
+    # Để nặc danh một phần, ta che bớt tên User theo chuẩn TMĐT
     results = []
     for bid in bids:
-        bidder = db.query(User).filter(User.id == bid.user_id).first()
-        masked_name = bidder.full_name[:2] + "****" + bidder.full_name[-1] if bidder else "Ẩn danh"
+        bidder = db.query(User).filter(User.id == str(bid.user_id)).first()
+        masked_name = hide_user_name(bidder.full_name if bidder else "")
+        bid_time_str = bid.bid_time.isoformat() if hasattr(bid.bid_time, "isoformat") else str(bid.bid_time)
         results.append({
             "id": str(bid.id),
+            "user_id": str(bid.user_id),
             "bidder_name": masked_name,
             "bid_amount": float(bid.bid_amount),
-            "bid_time": str(bid.bid_time)
+            "bid_time": bid_time_str
         })
     return results
 
@@ -144,10 +148,10 @@ def trigger_cronjob():
 async def create_auction(
     # Product fields
     name: str = Form(...),
-    description: str = Form(...),
-    origin: str = Form(...),
+    description: str = Form(""),
+    origin: str = Form(""),
     category_id: str = Form(...),
-    condition: ProductCondition = Form(...),
+    condition: ProductCondition = Form(ProductCondition.NEW),
     # Auction fields
     start_price: Decimal = Form(...),
     step_price: Decimal = Form(...),
@@ -180,14 +184,10 @@ async def create_auction(
         raise HTTPException(status_code=400, detail="Phải có ít nhất một hình ảnh sản phẩm")
 
     # Kiểm tra tồn tại của Danh mục
-    try:
-        category_id = UUID(category_id)
-    except:
-        raise HTTPException(status_code=400, detail="Danh mục sản phẩm không hợp lệ hoặc chưa chọn")
-
-    category_exists = db.query(Category).filter(Category.id == category_id).first()
+    cat_id_clean = str(category_id).strip()
+    category_exists = db.query(Category).filter(Category.id == cat_id_clean).first()
     if not category_exists:
-        raise HTTPException(status_code=400, detail="Danh mục sản phẩm không tồn tại trong hệ thống")
+        raise HTTPException(status_code=400, detail="Danh mục sản phẩm không hợp lệ hoặc chưa chọn")
 
     # 3. Xử lý ảnh
     uploaded_urls = []

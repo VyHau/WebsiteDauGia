@@ -18,9 +18,14 @@ async def lifespan(app: FastAPI):
     # Lifecycle Tắt máy
     pass
 
+import os
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="Auction API", version="1.0.0", lifespan=lifespan)
+
+os.makedirs("uploads", exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 app.add_middleware(
     CORSMiddleware,

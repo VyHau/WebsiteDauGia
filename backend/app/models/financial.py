@@ -1,8 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, ForeignKey, Numeric, DateTime, Enum, Date
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import relationship
-from .base import Base
+from .base import Base, Column, String, ForeignKey, Numeric, DateTime, Enum, Date, relationship, UUID
 from .enums import WalletType, WalletStatus, TransactionType, TransactionStatus
 
 class Wallet(Base):

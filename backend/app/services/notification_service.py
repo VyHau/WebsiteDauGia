@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from app.core.database import Session
 from app.models.notification import Notification
 from app.models.user import User
 from app.core.websocket import manager

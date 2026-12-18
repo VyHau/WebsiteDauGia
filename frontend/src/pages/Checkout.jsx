@@ -141,22 +141,23 @@ export default function Checkout() {
     const isEnough = walletBalance >= totalToPay;
 
     return (
-        <div className="max-w-7xl mx-auto px-6 py-12 animate-fade-in">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 animate-fade-in">
             {/* Popup Thành Công */}
             {showSuccessPopup && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center">
-                    <div className="bg-white max-w-md w-full mx-4 p-10 text-center shadow-2xl animate-fade-in">
-                        <div className="w-16 h-16 rounded-full bg-green-50 flex items-center justify-center mx-auto mb-6">
-                            <CheckCircle className="w-8 h-8 text-green-600" />
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white max-w-md w-full p-8 text-center shadow-2xl rounded-sm border border-borderline animate-fade-in">
+                        <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-6 border-2 border-emerald-300">
+                            <CheckCircle className="w-8 h-8 text-emerald-600" />
                         </div>
-                        <h2 className="font-serif text-3xl mb-3 text-charcoal">Thanh toán thành công!</h2>
-                        <p className="text-muted text-sm leading-relaxed mb-2">
-                            Số tiền <strong className="text-mahogany">{totalToPay.toLocaleString('vi-VN')} đ</strong> đã được chuyển vào Ví Escrow bảo mật.
+                        <span className="seal-stamp mb-3">ĐÃ KÝ QUỸ THÀNH CÔNG</span>
+                        <h2 className="font-serif text-2xl font-bold mb-2 text-charcoal">Thanh toán hoàn tất!</h2>
+                        <p className="text-muted text-xs leading-relaxed mb-3">
+                            Số tiền <strong className="text-mahogany font-serif text-base">{totalToPay.toLocaleString('vi-VN')} đ</strong> đã được phong tỏa an toàn trong Hợp Đồng Ký Quỹ Escrow.
                         </p>
-                        <p className="text-xs text-muted mb-8 italic">Giao dịch của bạn được bảo vệ bởi The Curator Secure Protocol.</p>
+                        <p className="text-[10px] text-muted mb-8 italic">Vật phẩm sẽ được người bán đóng gói và vận chuyển bảo hiểm tới địa chỉ của bạn.</p>
                         <button
                             onClick={() => navigate('/profile')}
-                            className="bg-mahogany text-white w-full py-4 text-xs font-bold uppercase tracking-widest hover:bg-mahogany-dark transition-colors"
+                            className="btn-luxury-gold w-full py-3.5 text-xs font-bold"
                         >
                             Xem Đơn Hàng Của Tôi
                         </button>
@@ -166,27 +167,27 @@ export default function Checkout() {
 
             {/* Popup Không Đủ Tiền */}
             {showInsufficientPopup && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center">
-                    <div className="bg-white max-w-md w-full mx-4 p-10 text-center shadow-2xl animate-fade-in">
-                        <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-6">
-                            <AlertTriangle className="w-8 h-8 text-red-600" />
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+                    <div className="bg-white max-w-md w-full p-8 text-center shadow-2xl rounded-sm border border-borderline animate-fade-in">
+                        <div className="w-16 h-16 rounded-full bg-amber-50 flex items-center justify-center mx-auto mb-6 border-2 border-amber-300">
+                            <AlertTriangle className="w-8 h-8 text-amber-600" />
                         </div>
-                        <h2 className="font-serif text-3xl mb-3 text-charcoal">Số dư không đủ</h2>
-                        <p className="text-muted text-sm leading-relaxed mb-2">
-                            Ví của bạn hiện có <strong className="text-charcoal">{walletBalance.toLocaleString('vi-VN')} đ</strong>, 
-                            cần <strong className="text-mahogany">{totalToPay.toLocaleString('vi-VN')} đ</strong>.
+                        <h2 className="font-serif text-2xl font-bold mb-2 text-charcoal">Số dư ví không đủ</h2>
+                        <p className="text-muted text-xs leading-relaxed mb-3">
+                            Ví của bạn hiện có <strong className="text-charcoal font-mono">{walletBalance.toLocaleString('vi-VN')} đ</strong>, 
+                            cần thanh toán <strong className="text-mahogany font-mono">{totalToPay.toLocaleString('vi-VN')} đ</strong>.
                         </p>
-                        <p className="text-xs text-muted mb-8">Vui lòng nạp thêm tiền vào ví để tiến hành thanh toán.</p>
+                        <p className="text-[10px] text-muted mb-8">Vui lòng nạp thêm tiền vào ví để kích hoạt thanh toán ký quỹ.</p>
                         <div className="flex gap-3">
                             <button
                                 onClick={() => setShowInsufficientPopup(false)}
-                                className="flex-1 border border-borderline text-charcoal py-3 text-xs font-bold uppercase tracking-widest hover:bg-parchment/50 transition-colors"
+                                className="flex-1 border border-borderline text-charcoal py-3 text-xs font-bold uppercase tracking-widest hover:bg-parchment rounded-sm transition-colors"
                             >
                                 Để sau
                             </button>
                             <button
                                 onClick={() => navigate('/profile')}
-                                className="flex-1 bg-gold text-white py-3 text-xs font-bold uppercase tracking-widest hover:opacity-90 transition-colors"
+                                className="flex-1 btn-luxury-gold py-3 text-xs font-bold"
                             >
                                 Nạp tiền ngay
                             </button>
@@ -197,63 +198,65 @@ export default function Checkout() {
 
             {/* Header */}
             <div className="mb-12 border-b border-borderline pb-8">
-                <p className="text-[10px] uppercase tracking-widest text-gold font-bold mb-2">Biên bản #{invoice_id?.substring(0, 8).toUpperCase()}</p>
-                <h1 className="text-4xl md:text-5xl font-serif mb-2 text-charcoal">Xác nhận Thanh Toán</h1>
-                <p className="text-muted text-sm font-serif italic">{invoice.product_name}</p>
+                <div className="flex items-center gap-2 mb-2">
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-gold-dark font-bold">Biên Bản Thắng Đấu Giá #{invoice_id?.substring(0, 8).toUpperCase()}</span>
+                </div>
+                <h1 className="text-3xl md:text-5xl font-serif mb-2 text-charcoal font-bold">Xác Nhận & Thanh Toán Ký Quỹ</h1>
+                <p className="text-muted text-xs sm:text-sm font-serif italic text-gold-dark">{invoice.product_name}</p>
             </div>
 
-            <div className="flex flex-col lg:flex-row gap-16">
+            <div className="flex flex-col lg:flex-row gap-12">
                 {/* Cột Trái */}
-                <div className="w-full lg:w-3/5 space-y-12">
+                <div className="w-full lg:w-3/5 space-y-10">
 
                     {/* Thông tin giao hàng */}
-                    <section>
-                        <div className="flex justify-between items-end mb-6 border-b border-borderline pb-4">
-                            <h3 className="font-serif text-2xl text-charcoal">Thông tin giao hàng</h3>
+                    <section className="bg-white border border-borderline p-8 rounded-sm shadow-luxury">
+                        <div className="flex justify-between items-center mb-6 border-b border-borderline pb-4">
+                            <h3 className="font-serif text-xl font-bold text-charcoal">Thông Tin Giao Nhận Cổ Vật</h3>
                             <button
                                 onClick={() => setEditingAddress(!editingAddress)}
-                                className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-gold font-bold hover:text-mahogany transition-colors"
+                                className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-gold-dark font-bold hover:text-mahogany transition-colors"
                             >
-                                <Edit3 className="w-3 h-3" /> {editingAddress ? 'Lưu' : 'Thay đổi'}
+                                <Edit3 className="w-3.5 h-3.5" /> {editingAddress ? 'Lưu địa chỉ' : 'Thay đổi'}
                             </button>
                         </div>
 
                         {!editingAddress ? (
-                            <div className="bg-[#F9F8F6] border border-borderline/50 p-6 space-y-3">
+                            <div className="bg-parchment border border-borderline p-6 rounded-sm space-y-3">
                                 <div className="flex items-center gap-3 text-sm text-charcoal font-semibold">
-                                    <User className="w-4 h-4 text-muted" />
+                                    <User className="w-4 h-4 text-gold-dark" />
                                     <span>{shippingName || <span className="text-muted italic">Chưa có tên</span>}</span>
                                 </div>
-                                <div className="flex items-center gap-3 text-sm text-charcoal">
-                                    <Phone className="w-4 h-4 text-muted" />
+                                <div className="flex items-center gap-3 text-sm text-charcoal font-mono">
+                                    <Phone className="w-4 h-4 text-gold-dark" />
                                     <span>{shippingPhone || <span className="text-muted italic">Chưa có SĐT</span>}</span>
                                 </div>
                                 <div className="flex items-start gap-3 text-sm text-charcoal">
-                                    <MapPin className="w-4 h-4 text-muted shrink-0 mt-0.5" />
-                                    <span className="leading-relaxed">{shippingAddress || <span className="text-red-500 italic">Chưa có địa chỉ — vui lòng bấm "Thay đổi"</span>}</span>
+                                    <MapPin className="w-4 h-4 text-gold-dark shrink-0 mt-0.5" />
+                                    <span className="leading-relaxed">{shippingAddress || <span className="text-seal italic">Chưa có địa chỉ — vui lòng bấm "Thay đổi"</span>}</span>
                                 </div>
                             </div>
                         ) : (
-                            <div className="bg-[#F9F8F6] border border-gold/50 p-6 space-y-4">
+                            <div className="bg-parchment border border-gold/50 p-6 rounded-sm space-y-4">
                                 <div>
-                                    <label className="text-[9px] uppercase tracking-widest text-muted font-bold block mb-2">Họ và Tên</label>
+                                    <label className="text-[10px] uppercase tracking-widest text-muted font-bold block mb-1.5">Họ và Tên Người Nhận</label>
                                     <input value={shippingName} onChange={e => setShippingName(e.target.value)}
-                                        className="w-full bg-white border border-borderline px-4 py-2 text-sm text-charcoal outline-none focus:border-gold transition-colors"
+                                        className="input-luxury w-full bg-white"
                                         placeholder="Nguyễn Văn A"
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[9px] uppercase tracking-widest text-muted font-bold block mb-2">Số điện thoại</label>
+                                    <label className="text-[10px] uppercase tracking-widest text-muted font-bold block mb-1.5">Số điện thoại liên lạc</label>
                                     <input value={shippingPhone} onChange={e => setShippingPhone(e.target.value)}
-                                        className="w-full bg-white border border-borderline px-4 py-2 text-sm text-charcoal outline-none focus:border-gold transition-colors"
+                                        className="input-luxury w-full bg-white font-mono"
                                         placeholder="+84 90 000 0000"
                                     />
                                 </div>
                                 <div>
-                                    <label className="text-[9px] uppercase tracking-widest text-muted font-bold block mb-2">Địa chỉ nhận hàng</label>
+                                    <label className="text-[10px] uppercase tracking-widest text-muted font-bold block mb-1.5">Địa chỉ giao nhận chi tiết</label>
                                     <textarea value={shippingAddress} onChange={e => setShippingAddress(e.target.value)}
                                         rows={3}
-                                        className="w-full bg-white border border-borderline px-4 py-2 text-sm text-charcoal outline-none focus:border-gold transition-colors resize-none"
+                                        className="input-luxury w-full bg-white resize-none"
                                         placeholder="Số nhà, Đường, Phường/Xã, Quận/Huyện, Tỉnh/Thành phố"
                                     />
                                 </div>
@@ -262,67 +265,71 @@ export default function Checkout() {
                     </section>
 
                     {/* Phương thức thanh toán */}
-                    <section>
-                        <h3 className="font-serif text-2xl text-charcoal mb-6 border-b border-borderline pb-4">Phương thức thanh toán</h3>
-                        <div className="border border-gold bg-white p-6 flex gap-4 items-center relative overflow-hidden">
-                            <div className="absolute left-0 top-0 bottom-0 w-1 bg-gold" />
-                            <div className="bg-[#EFEBE4] p-3 rounded-sm">
-                                <WalletIcon className="w-6 h-6 text-charcoal" />
+                    <section className="bg-white border border-borderline p-8 rounded-sm shadow-luxury">
+                        <h3 className="font-serif text-xl font-bold text-charcoal mb-6 border-b border-borderline pb-4">Phương Thức Ký Quỹ</h3>
+                        <div className="border-2 border-gold/60 bg-gradient-to-r from-[#FAF7F2] to-white p-6 rounded-sm flex gap-4 items-center relative overflow-hidden">
+                            <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gold" />
+                            <div className="w-12 h-12 rounded-sm bg-mahogany flex items-center justify-center text-gold shrink-0 shadow-sm">
+                                <WalletIcon className="w-6 h-6 text-gold" />
                             </div>
                             <div className="flex-1">
-                                <h4 className="font-bold text-sm text-charcoal mb-1">Thanh toán bằng Ví Đấu Giá</h4>
+                                <h4 className="font-bold text-sm text-charcoal mb-0.5">Thanh toán qua Ví Ký Quỹ The Curator</h4>
                                 <p className="text-xs text-muted">
-                                    Số dư hiện tại: <span className={`font-bold ${isEnough ? 'text-green-700' : 'text-red-600'}`}>
+                                    Số dư khả dụng: <span className={`font-bold font-mono ${isEnough ? 'text-emerald-700' : 'text-seal'}`}>
                                         {walletBalance.toLocaleString('vi-VN')} đ
                                     </span>
-                                    {!isEnough && <span className="text-red-500 ml-2">(Không đủ)</span>}
+                                    {!isEnough && <span className="text-seal ml-2 font-bold">(Không đủ để thanh toán)</span>}
                                 </p>
                             </div>
-                            <div className="w-5 h-5 rounded-full border-4 border-gold bg-white shrink-0" />
+                            <div className="w-5 h-5 rounded-full border-4 border-gold bg-mahogany shrink-0" />
                         </div>
 
-                        <p className="text-[10px] uppercase tracking-widest text-muted mt-6 flex items-center gap-2">
-                            <Lock className="w-3 h-3" /> Thanh toán bảo mật bởi Curator Secure Escrow Protocol
-                        </p>
+                        <div className="bg-parchment p-4 rounded-sm border border-borderline mt-6 flex items-center gap-3">
+                            <ShieldCheck className="w-5 h-5 text-gold shrink-0" />
+                            <p className="text-[11px] text-muted leading-relaxed font-light">
+                                Toàn bộ khoản tiền sẽ được phong tỏa tại hợp đồng ký quỹ Escrow cho tới khi bạn nhận và kiểm tra hiện vật đúng với biên bản giám định.
+                            </p>
+                        </div>
                     </section>
                 </div>
 
-                {/* Cột Phải — Hóa Đơn */}
+                {/* Cột Phải — Hóa Đơn Tóm Tắt */}
                 <div className="w-full lg:w-2/5">
-                    <div className="bg-[#EFEBE4] p-8 sticky top-28">
-                        <h3 className="font-serif text-2xl text-charcoal border-b border-borderline pb-4 mb-8">Tóm tắt đơn</h3>
+                    <div className="bg-white border-2 border-borderline p-8 rounded-sm shadow-luxury-lg sticky top-28">
+                        <div className="flex justify-between items-center border-b border-borderline pb-4 mb-6">
+                            <h3 className="font-serif text-2xl text-charcoal font-bold">Biên Lai Quyết Toán</h3>
+                            <span className="seal-stamp text-[9px] py-0.5 px-2">ESCROW PROTOCOL</span>
+                        </div>
 
                         {/* Hình ảnh + Tên sản phẩm */}
-                        <div className="flex gap-5 mb-8 border-b border-borderline pb-8">
-                            <div className="w-24 h-32 bg-charcoal/10 shrink-0 overflow-hidden">
+                        <div className="flex gap-4 mb-6 border-b border-borderline pb-6">
+                            <div className="w-24 h-28 bg-[#EFEAE2] border border-borderline rounded-sm shrink-0 overflow-hidden flex items-center justify-center p-1">
                                 {invoice.cover_image ? (
                                     <img src={invoice.cover_image} alt={invoice.product_name}
-                                        className="w-full h-full object-cover mix-blend-multiply"
+                                        className="w-full h-full object-contain mix-blend-multiply"
                                     />
                                 ) : (
-                                    <div className="w-full h-full flex items-center justify-center">
-                                        <span className="text-[9px] text-muted uppercase tracking-widest text-center px-2">Chưa có hình</span>
-                                    </div>
+                                    <span className="text-[9px] text-muted uppercase tracking-widest text-center px-1 font-serif">Chưa có ảnh</span>
                                 )}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <p className="text-[9px] uppercase tracking-widest text-gold font-bold mb-2">Vật phẩm đấu giá</p>
-                                <h4 className="font-serif text-lg leading-tight mb-2 text-charcoal line-clamp-3">{invoice.product_name}</h4>
+                                <span className="text-[9px] uppercase tracking-widest text-gold-dark font-bold block mb-1">Hiện vật trúng đấu giá</span>
+                                <h4 className="font-serif text-base font-bold leading-snug mb-1 text-charcoal line-clamp-2">{invoice.product_name}</h4>
                                 {invoice.product_description && (
-                                    <p className="text-xs italic text-muted line-clamp-2">{invoice.product_description}</p>
+                                    <p className="text-xs text-muted line-clamp-2 font-light">{invoice.product_description}</p>
                                 )}
                             </div>
                         </div>
 
                         {/* Bảng giá thực từ DB */}
-                        <div className="space-y-4 mb-8 text-sm border-b border-borderline pb-8">
+                        <div className="space-y-3 mb-6 text-xs border-b border-borderline pb-6">
                             <div className="flex justify-between">
-                                <span className="text-muted">Giá thắng đấu giá</span>
-                                <span className="font-semibold text-charcoal">{winningPrice.toLocaleString('vi-VN')} đ</span>
+                                <span className="text-muted">Mức giá thắng cuộc</span>
+                                <span className="font-serif font-bold text-charcoal text-sm">{winningPrice.toLocaleString('vi-VN')} đ</span>
                             </div>
                             <div className="flex justify-between">
-                                <span className="text-muted">Tiền cọc đã nộp</span>
-                                <span className="font-semibold text-green-700">- {depositPaid.toLocaleString('vi-VN')} đ</span>
+                                <span className="text-muted">Tiền cọc đã bảo lưu</span>
+                                <span className="font-semibold text-emerald-700">- {depositPaid.toLocaleString('vi-VN')} đ</span>
                             </div>
                             {platformFeePct > 0 && (
                                 <div className="flex justify-between">
@@ -333,29 +340,27 @@ export default function Checkout() {
                         </div>
 
                         {/* Tổng cần thanh toán thêm */}
-                        <div className="mb-8 bg-white/60 p-4 rounded-sm">
-                            <div className="flex justify-between items-end mb-1">
-                                <span className="text-[10px] uppercase tracking-widest font-bold text-charcoal">Cần thanh toán thêm</span>
-                            </div>
-                            <p className="text-3xl font-serif text-mahogany">{totalToPay.toLocaleString('vi-VN')} đ</p>
-                            <p className="text-[9px] text-muted mt-1 italic">Phí nền tảng sẽ do người bán chịu sau khi giao dịch hoàn tất</p>
+                        <div className="mb-6 bg-parchment p-4 rounded-sm border border-borderline">
+                            <span className="text-[10px] uppercase tracking-widest font-bold text-muted block mb-1">Số tiền cần thanh toán thêm:</span>
+                            <p className="text-3xl font-serif font-bold text-mahogany tracking-tight">{totalToPay.toLocaleString('vi-VN')} <span className="text-sm font-sans text-muted">đ</span></p>
+                            <p className="text-[9px] text-muted mt-1 italic">Được hoàn 100% nếu sản phẩm có sai khác so với hồ sơ thẩm định</p>
                         </div>
 
                         <button
                             onClick={handlePaymentClick}
                             disabled={paying}
-                            className={`w-full flex items-center justify-center gap-2 text-white py-4 text-xs font-bold uppercase tracking-widest transition-colors mb-4 ${
-                                paying ? 'bg-muted cursor-wait' : 'bg-mahogany hover:bg-mahogany-dark'
+                            className={`w-full btn-luxury-gold py-4 text-xs font-bold uppercase tracking-widest shadow-md flex items-center justify-center gap-2 mb-4 ${
+                                paying ? 'opacity-70 cursor-wait' : ''
                             }`}
                         >
                             {paying
-                                ? <><Loader className="w-4 h-4 animate-spin" /> Đang xử lý...</>
-                                : <><Lock className="w-4 h-4" /> Xác nhận &amp; Thanh toán Escrow</>
+                                ? <><Loader className="w-4 h-4 animate-spin" /> Đang ký quỹ Escrow...</>
+                                : <><Lock className="w-4 h-4" /> Xác Nhận & Thanh Toán Ký Quỹ</>
                             }
                         </button>
 
-                        <p className="text-[9px] uppercase tracking-widest text-center text-muted leading-relaxed px-2">
-                            Tiền được bảo vệ trong Escrow cho đến khi bạn xác nhận nhận hàng.
+                        <p className="text-[9.5px] uppercase tracking-widest text-center text-muted leading-relaxed">
+                            Bảo mật 100% qua Curator Multi-Signature Escrow
                         </p>
                     </div>
                 </div>
@@ -364,18 +369,18 @@ export default function Checkout() {
             {/* Modal Nhập PIN */}
             {showPinModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div className="bg-white max-w-sm w-full p-8 shadow-2xl border border-borderline">
-                        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-gray-200">
-                            <Lock className="w-8 h-8 text-charcoal" />
+                    <div className="bg-white max-w-sm w-full p-8 shadow-2xl rounded-sm border border-borderline animate-fade-in">
+                        <div className="w-16 h-16 bg-parchment rounded-full flex items-center justify-center mx-auto mb-4 border border-gold/40">
+                            <Lock className="w-7 h-7 text-gold-dark" />
                         </div>
-                        <h3 className="text-2xl font-serif text-charcoal mb-2 italic text-center">Xác thực giao dịch</h3>
-                        <p className="text-sm text-muted mb-6 text-center">Vui lòng nhập mã PIN bảo mật 6 số của bạn để tiến hành trừ tiền từ ví.</p>
+                        <h3 className="text-2xl font-serif text-charcoal mb-2 font-bold text-center">Xác Thực Giao Dịch</h3>
+                        <p className="text-xs text-muted mb-6 text-center leading-relaxed">Vui lòng nhập mã PIN bảo mật 6 số của bạn để tiến hành trích xuất ngân lượng ký quỹ.</p>
                         
                         <div className="mb-6">
                             <input 
                                 type="password" 
                                 placeholder="••••••" 
-                                className="input-luxury w-full bg-[#F9F8F6] text-center tracking-[0.5em] text-2xl font-bold"
+                                className="input-luxury w-full bg-[#FAF7F2] text-center tracking-[0.5em] text-2xl font-bold font-mono"
                                 value={pinCode}
                                 onChange={(e) => setPinCode(e.target.value)}
                                 maxLength={6}
@@ -383,23 +388,23 @@ export default function Checkout() {
                             />
                         </div>
 
-                        <div className="flex gap-4">
+                        <div className="flex gap-3">
                             <button 
                                 onClick={() => {
                                     setShowPinModal(false);
                                     setPinCode('');
                                 }} 
                                 disabled={paying}
-                                className="flex-1 border border-borderline py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-gray-50"
+                                className="flex-1 border border-borderline py-3 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm"
                             >
                                 Hủy
                             </button>
                             <button 
                                 onClick={submitPayment} 
                                 disabled={paying || pinCode.length !== 6} 
-                                className="flex-1 bg-mahogany text-white py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-mahogany-dark transition-colors disabled:opacity-50"
+                                className="flex-1 btn-luxury-dark py-3 text-xs font-bold disabled:opacity-50"
                             >
-                                {paying ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Xác nhận'}
+                                {paying ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Xác Nhận'}
                             </button>
                         </div>
                     </div>

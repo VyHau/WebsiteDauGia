@@ -14,7 +14,7 @@ const Layout = () => {
             client.get('/auth/me')
                 .then(res => setProfile(res.data))
                 .catch(() => setProfile(null));
-                
+
             client.get('/auth/me/notifications')
                 .then(res => setNotifications(res.data))
                 .catch(console.error);
@@ -27,113 +27,140 @@ const Layout = () => {
     };
 
     return (
-        <div className="min-h-screen flex flex-col">
+        <div className="min-h-screen flex flex-col bg-parchment">
+            {/* Top luxury announcement bar */}
+            <div className="bg-mahogany-deep text-parchment-light text-xs py-2 px-6 border-b border-gold/20">
+                <div className="max-w-[90rem] mx-auto flex justify-between items-center text-xs">
+                    <div className="flex items-center gap-4">
+                        <span className="text-gold font-medium flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-gold" /> Bảo chứng bởi Hội đồng Giám định Di sản
+                        </span>
+                        <span className="hidden md:inline text-white/30">|</span>
+                        <span className="hidden md:inline text-white/70">Thanh toán Escrow ký quỹ an toàn 100%</span>
+                    </div>
+                    <div className="flex items-center gap-4 text-white/80">
+                        <span className="hidden sm:inline">Hotline giám tuyển: <strong className="text-gold">1900 8888</strong></span>
+                    </div>
+                </div>
+            </div>
+
             {/* Header / Navbar */}
-            <header className="border-b border-borderline sticky top-0 bg-[#F9F8F6]/95 backdrop-blur-md z-50 shadow-sm">
+            <header className="border-b border-borderline sticky top-0 bg-[#FAF7F2]/95 backdrop-blur-md z-50 shadow-sm">
                 <div className="max-w-[90rem] mx-auto px-6 h-20 flex items-center justify-between">
                     {/* 1. Logo (Left) */}
-                    <Link to="/" className="text-3xl font-serif font-bold italic tracking-tighter text-charcoal w-1/4">
-                        The Curator
+                    <Link to="/" className="flex items-center gap-3 group">
+                        <div className="w-10 h-10 rounded-sm bg-mahogany flex items-center justify-center text-gold font-serif font-bold text-xl border border-gold/40 shadow-sm group-hover:border-gold transition-colors">
+                            C
+                        </div>
+                        <div>
+                            <span className="text-2xl font-serif font-bold tracking-tight text-charcoal block leading-none group-hover:text-gold-dark transition-colors">
+                                The Curator
+                            </span>
+                            <span className="text-[10px] tracking-wider text-gold-dark font-medium block mt-1">
+                                Nhà đấu giá di sản
+                            </span>
+                        </div>
                     </Link>
-                    
+
                     {/* 2. Main Navigation (Center) */}
-                    <nav className="hidden lg:flex items-center space-x-12 justify-center flex-1">
-                        <Link to="/" className="text-[11px] font-bold tracking-widest uppercase text-muted hover:text-charcoal transition-colors">Trang Chủ</Link>
-                        <a href="/#auction-floor" className="text-[11px] font-bold tracking-widest uppercase text-muted hover:text-charcoal transition-colors">Sàn Đấu Giá</a>
-                        
+                    <nav className="hidden lg:flex items-center space-x-10 justify-center flex-1">
+                        <Link to="/" className="text-xs font-semibold text-charcoal/80 hover:text-gold-dark transition-colors py-2 border-b-2 border-transparent hover:border-gold">Trang chủ</Link>
+                        <Link to="/auctions" className="text-xs font-semibold text-charcoal/80 hover:text-gold-dark transition-colors py-2 border-b-2 border-transparent hover:border-gold">Sàn đấu giá</Link>
+                        <a href="/#appraisal-process" className="text-xs font-semibold text-charcoal/80 hover:text-gold-dark transition-colors py-2 border-b-2 border-transparent hover:border-gold">Phòng thẩm định</a>
+
                         {/* Dropdown Mua Sắm */}
-                        <div className="relative group py-8">
-                            <button className="flex items-center gap-1 text-[11px] font-bold tracking-widest uppercase text-muted hover:text-charcoal transition-colors">
-                                Mua Sắm <ChevronDown className="w-3 h-3 transition-transform group-hover:rotate-180" />
+                        <div className="relative group py-6">
+                            <button className="flex items-center gap-1 text-xs font-semibold text-charcoal/80 hover:text-gold-dark transition-colors">
+                                Mua sắm <ChevronDown className="w-3 h-3 transition-transform group-hover:rotate-180 text-muted" />
                             </button>
-                            <div className="absolute top-full left-1/2 -translate-x-1/2 w-56 bg-white border border-borderline shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top -translate-y-2 group-hover:translate-y-0">
+                            <div className="absolute top-full left-1/2 -translate-x-1/2 w-60 bg-white border border-borderline shadow-xl rounded-sm opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top -translate-y-2 group-hover:translate-y-0">
                                 <ul className="py-2">
-                                    <li><a href="/#auction-floor" className="block px-6 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">Sản phẩm đang đấu giá</a></li>
-                                    <li><Link to="/profile" className="block px-6 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">Đơn hàng đã mua</Link></li>
+                                    <li><Link to="/auctions" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Sản phẩm đang đấu giá</Link></li>
+                                    <li><Link to="/profile" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Đơn hàng đã mua</Link></li>
                                 </ul>
                             </div>
                         </div>
 
                         {/* Dropdown Bán Hàng */}
-                        <div className="relative group py-8">
-                            <button className="flex items-center gap-1 text-[11px] font-bold tracking-widest uppercase text-muted hover:text-charcoal transition-colors">
-                                Bán Hàng <ChevronDown className="w-3 h-3 transition-transform group-hover:rotate-180" />
+                        <div className="relative group py-6">
+                            <button className="flex items-center gap-1 text-xs font-semibold text-charcoal/80 hover:text-gold-dark transition-colors">
+                                Bán hàng <ChevronDown className="w-3 h-3 transition-transform group-hover:rotate-180 text-muted" />
                             </button>
-                            <div className="absolute top-full left-1/2 -translate-x-1/2 w-64 bg-white border border-borderline shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top -translate-y-2 group-hover:translate-y-0">
+                            <div className="absolute top-full left-1/2 -translate-x-1/2 w-64 bg-white border border-borderline shadow-xl rounded-sm opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top -translate-y-2 group-hover:translate-y-0">
                                 <ul className="py-2">
-                                    <li><Link to="/auctions/create" className="block px-6 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">Tạo phiên đấu giá mới</Link></li>
-                                    <li><Link to="/profile" className="block px-6 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">Quản lý phiên đấu giá</Link></li>
-                                    <li><Link to="/profile" className="block px-6 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">Đơn hàng cần giao</Link></li>
+                                    <li><Link to="/auctions/create" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Tạo phiên đấu giá mới</Link></li>
+                                    <li><Link to="/profile" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Quản lý phiên đấu giá</Link></li>
+                                    <li><Link to="/profile" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Đơn hàng cần giao</Link></li>
                                 </ul>
                             </div>
                         </div>
 
-                        <Link to="/blogs" className="text-[11px] font-bold tracking-widest uppercase text-muted hover:text-charcoal transition-colors">Tin Tức</Link>
+                        <a href="/#curator-story" className="text-xs font-semibold text-charcoal/80 hover:text-gold-dark transition-colors py-2 border-b-2 border-transparent hover:border-gold">Về chúng tôi</a>
                     </nav>
-                    
+
                     {/* 3. Right Icons (Search & User Actions) */}
-                    <div className="flex items-center justify-end space-x-6 w-1/4">
-                        {/* Search Bar - Bo tròn */}
-                        <div className="hidden xl:flex items-center bg-white rounded-full px-5 py-2 w-56 border border-borderline focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/20 transition-all shadow-sm">
-                            <Search className="w-4 h-4 text-muted mr-3" />
-                            <input 
-                                type="text" 
-                                placeholder="Tìm kiếm cổ vật..." 
-                                className="bg-transparent border-none outline-none text-xs w-full text-charcoal placeholder-muted"
+                    <div className="flex items-center justify-end space-x-6">
+                        {/* Search Bar */}
+                        <div className="hidden xl:flex items-center bg-white rounded-full px-4 py-2 w-60 border border-borderline focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/20 transition-all shadow-sm">
+                            <Search className="w-4 h-4 text-muted mr-2.5 shrink-0" />
+                            <input
+                                type="text"
+                                placeholder="Tìm cổ vật, triều đại..."
+                                className="bg-transparent border-none outline-none text-xs w-full text-charcoal placeholder-muted/70"
                             />
                         </div>
 
                         {profile ? (
                             <div className="flex items-center space-x-5">
                                 {/* Số dư Ví */}
-                                <div className="hidden lg:flex flex-col items-end mr-2">
-                                    <span className="text-[9px] uppercase tracking-widest text-muted font-bold">Số dư hệ thống</span>
-                                    <span className="text-sm font-bold text-mahogany flex items-center gap-1">
-                                        <Wallet className="w-4 h-4" /> 
-                                        {profile.wallet?.available_balance ? profile.wallet.available_balance.toLocaleString('vi-VN') : 0} <span className="text-[10px] uppercase">VNĐ</span>
+                                <div className="hidden sm:flex flex-col items-end bg-white/70 border border-borderline px-3 py-1.5 rounded-sm">
+                                    <span className="text-[8.5px] uppercase tracking-widest text-muted font-bold">Số dư ví</span>
+                                    <span className="text-xs font-bold text-mahogany flex items-center gap-1 font-mono">
+                                        <Wallet className="w-3.5 h-3.5 text-gold-dark" />
+                                        {profile.wallet?.available_balance ? profile.wallet.available_balance.toLocaleString('vi-VN') : 0} <span className="text-[9px] uppercase font-sans">đ</span>
                                     </span>
                                 </div>
 
                                 {/* Thông báo Chuông */}
                                 <div className="relative group py-4">
-                                    <button className="relative text-charcoal hover:text-mahogany transition-colors pt-2">
-                                        <Bell className="w-5 h-5" />
+                                    <button className="relative text-charcoal hover:text-mahogany transition-colors pt-1.5 p-1">
+                                        <Bell className="w-5 h-5 text-charcoal/80" />
                                         {notifications.filter(n => !n.is_read).length > 0 && (
-                                            <span className="absolute top-1 -right-1.5 bg-red-600 text-white text-[9px] w-4 h-4 flex items-center justify-center rounded-full font-bold shadow-sm ring-2 ring-white animate-pulse">
+                                             <span className="absolute top-0 right-0 bg-seal text-white text-[9px] w-4 h-4 flex items-center justify-center rounded-full font-bold shadow-sm ring-2 ring-white animate-pulse">
                                                 {notifications.filter(n => !n.is_read).length}
                                             </span>
                                         )}
                                     </button>
-                                    
-                                    <div className="absolute top-12 right-0 w-80 bg-white border border-borderline shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top-right -translate-y-2 group-hover:translate-y-0 z-50">
-                                        <div className="p-3 border-b border-borderline bg-parchment/20 flex justify-between items-center">
+
+                                    <div className="absolute top-12 right-0 w-80 bg-white border border-borderline shadow-2xl rounded-sm opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top-right -translate-y-2 group-hover:translate-y-0 z-50">
+                                        <div className="p-3.5 border-b border-borderline bg-parchment/40 flex justify-between items-center">
                                             <p className="font-serif text-charcoal text-sm font-bold uppercase tracking-widest">Hộp thư hệ thống</p>
                                         </div>
                                         <ul className="max-h-72 overflow-y-auto">
                                             {notifications.length > 0 ? notifications.map(n => (
                                                 <li key={n.id} className={`border-b border-borderline hover:bg-parchment/50 p-4 transition-colors relative pb-8 ${n.is_read ? 'opacity-60 bg-gray-50/50' : 'bg-white'}`}>
-                                                    {!n.is_read && <span className="absolute top-4 right-4 w-2 h-2 bg-mahogany rounded-full"></span>}
+                                                    {!n.is_read && <span className="absolute top-4 right-4 w-2 h-2 bg-seal rounded-full"></span>}
                                                     <p className={`text-xs font-bold mb-1 pr-6 ${n.is_read ? 'text-muted' : 'text-mahogany'}`}>{n.title}</p>
                                                     <p className="text-[10px] text-muted leading-relaxed line-clamp-3">{n.message}</p>
                                                     <div className="absolute bottom-2 right-4">
-                                                        <Link 
+                                                        <Link
                                                             to={
-                                                                n.type === 'auction_won' ? `/invoices/${n.reference_id}/checkout` : 
-                                                                n.type === 'auction_failed' ? `/auctions/create?relist_id=${n.reference_id}` :
-                                                                n.type === 'order_paid_notification' ? `/profile` :
-                                                                "/profile"
-                                                            } 
+                                                                n.type === 'auction_won' ? `/invoices/${n.reference_id}/checkout` :
+                                                                    n.type === 'auction_failed' ? `/auctions/create?relist_id=${n.reference_id}` :
+                                                                        n.type === 'order_paid_notification' ? `/profile` :
+                                                                            "/profile"
+                                                            }
                                                             onClick={() => {
                                                                 if (!n.is_read) {
                                                                     client.post(`/auth/notifications/${n.id}/read`)
                                                                         .then(() => {
-                                                                            setNotifications(notifications.map(notif => 
+                                                                            setNotifications(notifications.map(notif =>
                                                                                 notif.id === n.id ? { ...notif, is_read: true } : notif
                                                                             ));
                                                                         });
                                                                 }
                                                             }}
-                                                            className="text-[9px] uppercase tracking-widest text-[#2f5c8f] font-bold hover:underline"
+                                                            className="text-[9px] uppercase tracking-widest text-gold-dark font-bold hover:underline"
                                                         >
                                                             Xem chi tiết →
                                                         </Link>
@@ -148,29 +175,29 @@ const Layout = () => {
 
                                 {/* Avatar Dropdown */}
                                 <div className="relative group py-4">
-                                    <button className="flex items-center justify-center w-8 h-8 rounded-full bg-gold text-white font-bold font-serif hover:bg-mahogany transition-colors cursor-pointer border-2 border-white shadow-sm">
+                                    <button className="flex items-center justify-center w-9 h-9 rounded-full bg-mahogany text-gold font-bold font-serif hover:bg-mahogany-dark transition-all cursor-pointer border-2 border-gold/40 shadow-sm">
                                         {profile.full_name ? profile.full_name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
                                     </button>
-                                    
-                                    <div className="absolute top-12 right-0 w-64 bg-white border border-borderline shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top-right -translate-y-2 group-hover:translate-y-0">
-                                        <div className="p-4 border-b border-borderline bg-parchment/20">
-                                            <p className="font-serif text-charcoal text-lg line-clamp-1">{profile.full_name}</p>
-                                            <p className="text-[10px] text-muted tracking-widest uppercase mt-1">{profile.email}</p>
+
+                                    <div className="absolute top-12 right-0 w-64 bg-white border border-borderline shadow-2xl rounded-sm opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top-right -translate-y-2 group-hover:translate-y-0 z-50">
+                                        <div className="p-4 border-b border-borderline bg-parchment/30">
+                                            <p className="font-serif text-charcoal text-base font-bold line-clamp-1">{profile.full_name}</p>
+                                            <p className="text-xs text-muted mt-0.5">{profile.email}</p>
                                         </div>
                                         <ul className="py-2">
                                             <li>
-                                                <Link to="/profile" className="flex items-center px-4 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">
-                                                    <ShieldCheck className="w-4 h-4 mr-3" /> Hồ sơ & eKYC
+                                                <Link to="/profile" className="flex items-center px-4 py-2.5 text-xs text-charcoal hover:bg-parchment/50 hover:text-gold-dark transition-colors">
+                                                    <ShieldCheck className="w-4 h-4 mr-3 text-gold" /> Hồ sơ & eKYC
                                                 </Link>
                                             </li>
                                             <li>
-                                                <Link to="/profile" className="flex items-center px-4 py-3 text-xs tracking-widest uppercase text-charcoal hover:bg-parchment/50 hover:text-gold transition-colors">
-                                                    <ClipboardList className="w-4 h-4 mr-3" /> Lịch sử Ví
+                                                <Link to="/profile" className="flex items-center px-4 py-2.5 text-xs text-charcoal hover:bg-parchment/50 hover:text-gold-dark transition-colors">
+                                                    <ClipboardList className="w-4 h-4 mr-3 text-gold" /> Quản lý ngân lượng
                                                 </Link>
                                             </li>
                                         </ul>
                                         <div className="border-t border-borderline p-2">
-                                            <button onClick={handleLogout} className="flex items-center w-full px-4 py-2 text-xs tracking-widest uppercase text-red-600 font-bold hover:bg-red-50 transition-colors rounded-sm">
+                                            <button onClick={handleLogout} className="flex items-center w-full px-4 py-2 text-xs text-seal font-semibold hover:bg-red-50 transition-colors rounded-sm">
                                                 <LogOut className="w-4 h-4 mr-3" /> Đăng xuất
                                             </button>
                                         </div>
@@ -178,8 +205,8 @@ const Layout = () => {
                                 </div>
                             </div>
                         ) : (
-                            <Link to="/login" className="flex items-center gap-2 text-charcoal hover:text-mahogany transition-colors text-xs font-bold uppercase tracking-widest">
-                                <User className="w-5 h-5" /> Đăng Nhập
+                            <Link to="/login" className="btn-luxury-dark text-xs flex items-center gap-2">
+                                <User className="w-4 h-4" /> Đăng nhập
                             </Link>
                         )}
                     </div>
@@ -191,32 +218,58 @@ const Layout = () => {
                 <Outlet />
             </main>
 
-            {/* Subtle Footer */}
-            <footer className="border-t border-borderline py-12 mt-20">
-                <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-4 gap-8">
+            {/* Luxury Deep Mahogany Footer */}
+            <footer className="bg-[#231B15] text-[#D8D2C9] border-t border-gold/20 pt-16 pb-12 mt-24">
+                <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-4 gap-12">
                     <div className="col-span-1 md:col-span-1">
-                        <h2 className="text-2xl font-serif font-bold italic tracking-tighter text-charcoal mb-4">The Curator</h2>
-                        <p className="text-xs text-muted leading-loose">
-                            Kết nối những nhà sưu tập sành sỏi nhất thế giới với những vật phẩm phi thường về lịch sử, nghệ thuật và di sản từ năm 1924.
+                        <div className="flex items-center gap-3 mb-4">
+                            <div className="w-9 h-9 rounded-sm bg-mahogany flex items-center justify-center text-gold font-serif font-bold text-lg border border-gold/40">
+                                C
+                            </div>
+                            <span className="text-2xl font-serif font-bold tracking-tight text-white">The Curator</span>
+                        </div>
+                        <p className="text-xs text-[#A89F95] leading-relaxed mb-6 font-light">
+                            Nhà đấu giá cổ vật và nghệ thuật di sản uy tín hàng đầu. Nơi hội tụ các kiệt tác văn hóa Á Đông được bảo chứng giám định độc lập.
+                        </p>
+                        <div className="inline-block border border-gold/40 px-3 py-1 text-xs text-gold font-serif">
+                            Bảo chứng Escrow Protocol
+                        </div>
+                    </div>
+                    <div>
+                        <h4 className="text-xs font-bold text-gold mb-5 font-sans">Sàn đấu giá</h4>
+                        <ul className="space-y-3 text-xs text-[#A89F95]">
+                            <li><Link to="/auctions" className="hover:text-white transition-colors">Bộ sưu tập gốm sứ</Link></li>
+                            <li><Link to="/auctions" className="hover:text-white transition-colors">Đồ gỗ mỹ nghệ cung đình</Link></li>
+                            <li><Link to="/auctions" className="hover:text-white transition-colors">Tranh thủy mặc & di bản</Link></li>
+                            <li><Link to="/auctions/create" className="hover:text-white transition-colors">Ký gửi hiện vật mới</Link></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4 className="text-xs font-bold text-gold mb-5 font-sans">Quy chuẩn & dịch vụ</h4>
+                        <ul className="space-y-3 text-xs text-[#A89F95]">
+                            <li><a href="/#appraisal-process" className="hover:text-white transition-colors">Quy trình giám định 3 tầng</a></li>
+                            <li><Link to="/ekyc" className="hover:text-white transition-colors">Thẩm định danh tính (eKYC)</Link></li>
+                            <li><Link to="/" className="hover:text-white transition-colors">Bảo hiểm & vận chuyển an ninh</Link></li>
+                            <li><Link to="/" className="hover:text-white transition-colors">Chính sách hoàn cọc ký quỹ</Link></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4 className="text-xs font-bold text-gold mb-5 font-sans">Trụ sở & liên hệ</h4>
+                        <p className="text-xs text-[#A89F95] leading-loose">
+                            Toà nhà Di Sản The Curator<br />
+                            Số 18 Tràng Tiền, Quận Hoàn Kiếm, Hà Nội<br />
+                            Email: contact@curator.vn<br />
+                            Hotline: 1900 8888 (24/7)
                         </p>
                     </div>
-                    <div>
-                        <h4 className="text-xs font-semibold tracking-widest uppercase text-charcoal mb-4">Nhà Đấu giá</h4>
-                        <ul className="space-y-3 text-xs text-muted">
-                            <li><Link to="/auctions" className="hover:text-charcoal">Danh mục Sưu tập</Link></li>
-                            <li><Link to="/" className="hover:text-charcoal">Điều khoản Dịch vụ</Link></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 className="text-xs font-semibold tracking-widest uppercase text-charcoal mb-4">Dịch vụ</h4>
-                        <ul className="space-y-3 text-xs text-muted">
-                            <li><Link to="/" className="hover:text-charcoal">Vận chuyển & Giao hàng</Link></li>
-                            <li><Link to="/" className="hover:text-charcoal">Liên hệ Định giá</Link></li>
-                        </ul>
-                    </div>
                 </div>
-                <div className="max-w-7xl mx-auto px-6 mt-12 text-center text-[10px] uppercase tracking-widest text-muted">
-                    © 2026 Nhà đấu giá The Digital Curator. Bảo lưu mọi quyền.
+                <div className="max-w-7xl mx-auto px-6 mt-16 pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center text-xs text-[#8C827A] gap-4">
+                    <div>© 2026 The Curator Auction House. Tất cả các quyền được bảo lưu.</div>
+                    <div className="flex gap-6">
+                        <Link to="/" className="hover:text-gold transition-colors">Điều khoản dịch vụ</Link>
+                        <Link to="/" className="hover:text-gold transition-colors">Bảo mật thông tin</Link>
+                        <Link to="/" className="hover:text-gold transition-colors">Quy chế hoạt động</Link>
+                    </div>
                 </div>
             </footer>
         </div>

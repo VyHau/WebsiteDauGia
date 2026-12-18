@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy.orm import Session
+from app.core.database import Session
 from app.models.financial import Wallet, WalletTransaction
 from app.models.enums import TransactionStatus, TransactionType, WalletType
 from decimal import Decimal

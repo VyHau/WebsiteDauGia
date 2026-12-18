@@ -1,6 +1,6 @@
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
-from sqlalchemy import desc
+from app.models.base import desc
 from app.core.database import SessionLocal
 from app.models.auction import Auction, Bid
 from app.models.enums import AuctionStatus, RecordStatus, ProductStatus, TransactionType, WalletType

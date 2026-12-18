@@ -1,8 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Boolean, ForeignKey, Enum
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import relationship
-from .base import Base
+from .base import Base, Column, String, Boolean, ForeignKey, Enum, relationship, UUID
 from .enums import ProductCondition, ProductStatus
 
 class Category(Base):
