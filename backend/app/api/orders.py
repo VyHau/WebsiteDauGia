@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from datetime import date, datetime
 import asyncio
 from fastapi import UploadFile, File, Form
-from typing import List
+from typing import List, Optional
 
 router = APIRouter(tags=["orders"])
 
@@ -469,6 +469,7 @@ async def create_dispute(
 
 class ResolveDisputeRequest(BaseModel):
     decision: str # 'RESOLVED' hoặc 'REJECTED'
+    reason: Optional[str] = None
 
 @router.patch("/admin/disputes/{dispute_id}/resolve")
 async def resolve_dispute(
@@ -548,6 +549,9 @@ async def resolve_dispute(
                 message=f"Tòa Án phán quyết Bạn Thua Kiện. Bằng chứng vi phạm rõ ràng, điểm Uy tín bị trừ nặng (-30).",
                 notification_type="court_decision"
             )
+            db.commit()
+            from app.api.admin import _audit
+            _audit(admin_user, "dispute.resolve", "dispute", str(dispute.id), before={"status": "PENDING"}, after={"status": "RESOLVED"}, reason=payload.reason or payload.decision)
             return {"message": "Admin xử Tòa Án thành công - NGƯỜI MUA THẮNG KIỆN!"}
             
         elif payload.decision == "REJECTED":
@@ -591,6 +595,9 @@ async def resolve_dispute(
                 message=f"Phán quyết: Bạn vu khống vô lý. Kỷ luật (-10 Điểm). Tiền Escrow đã được rót về nhà Bán. Cảnh cáo!",
                 notification_type="court_decision"
             )
+            db.commit()
+            from app.api.admin import _audit
+            _audit(admin_user, "dispute.resolve", "dispute", str(dispute.id), before={"status": "PENDING"}, after={"status": "REJECTED"}, reason=payload.reason or payload.decision)
             return {"message": "Admin xử Tòa Án thành công - NGƯỜI BÁN ĐƯỢC GIẢI OAN!"}
             
     except HTTPException as e:

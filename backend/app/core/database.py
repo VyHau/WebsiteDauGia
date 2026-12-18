@@ -277,12 +277,20 @@ def init_db():
         mongo_db["users"].create_index("email", unique=True)
         mongo_db["users"].create_index("account_id", unique=True, sparse=True)
         mongo_db["users"].create_index("identity_card", unique=True, sparse=True)
+        mongo_db["users"].create_index([("verification_status", ASCENDING), ("created_at", DESCENDING)])
         mongo_db["accounts"].create_index("username", unique=True)
+        mongo_db["categories"].create_index("name")
+        mongo_db["products"].create_index([("category_id", ASCENDING), ("status", ASCENDING)])
+        mongo_db["images"].create_index([("product_id", ASCENDING), ("is_cover", DESCENDING)])
         mongo_db["auctions"].create_index([("status", ASCENDING), ("start_time", ASCENDING), ("end_time", ASCENDING)])
         mongo_db["bids"].create_index([("auction_id", ASCENDING), ("bid_amount", DESCENDING)])
+        mongo_db["bids"].create_index([("bid_time", DESCENDING)])
         mongo_db["orders"].create_index("auction_record_id", unique=True)
+        mongo_db["orders"].create_index([("status", ASCENDING), ("created_at", DESCENDING)])
+        mongo_db["disputes"].create_index([("status", ASCENDING), ("created_at", DESCENDING)])
         mongo_db["wallets"].create_index("user_id")
         mongo_db["wallet_transactions"].create_index("reference_id")
+        mongo_db["wallet_transactions"].create_index([("transaction_type", ASCENDING), ("status", ASCENDING), ("transaction_time", DESCENDING)])
     except Exception as e:
         print("Thông báo cấu hình Index:", e)
 
@@ -355,41 +363,47 @@ def init_db():
             "notes": "Ví thu phí quản trị sàn"
         })
 
-    # 6. Seed Tài khoản Quản trị viên (Admin) mặc định nếu chưa có
-    admin_acc = mongo_db["accounts"].find_one({"username": "admin"})
-    if not admin_acc:
+    # 6. Tùy chọn bootstrap quản trị viên lần đầu, không tạo credential mặc định.
+    bootstrap_username = (settings.ADMIN_BOOTSTRAP_USERNAME or "").strip()
+    bootstrap_password = settings.ADMIN_BOOTSTRAP_PASSWORD or ""
+    bootstrap_email = (settings.ADMIN_BOOTSTRAP_EMAIL or "").strip()
+    bootstrap_phone = (settings.ADMIN_BOOTSTRAP_PHONE or "").strip()
+    bootstrap_values = [bootstrap_username, bootstrap_password, bootstrap_email, bootstrap_phone]
+    if any(bootstrap_values) and not all(bootstrap_values):
+        raise ValueError("Cần cấu hình đầy đủ ADMIN_BOOTSTRAP_USERNAME/PASSWORD/EMAIL/PHONE để tạo quản trị viên đầu tiên.")
+    if all(bootstrap_values) and not mongo_db["accounts"].find_one({"username": bootstrap_username}):
+        if len(bootstrap_password) < 12:
+            raise ValueError("ADMIN_BOOTSTRAP_PASSWORD phải có ít nhất 12 ký tự.")
+        if mongo_db["users"].find_one({"email": bootstrap_email}):
+            raise ValueError("ADMIN_BOOTSTRAP_EMAIL đã được tài khoản khác sử dụng.")
         from app.core.security import get_password_hash
         admin_acc_id = str(uuid.uuid4())
         admin_user_id = str(uuid.uuid4())
         mongo_db["accounts"].insert_one({
             "_id": admin_acc_id,
-            "username": "admin",
-            "password": get_password_hash("admin123"),
+            "username": bootstrap_username,
+            "password": get_password_hash(bootstrap_password),
             "is_active": True,
             "created_at": datetime.now()
         })
-        mongo_db["account_roles"].insert_one({
-            "account_id": admin_acc_id,
-            "role_id": admin_role_id
-        })
+        mongo_db["account_roles"].insert_one({"account_id": admin_acc_id, "role_id": admin_role_id})
         mongo_db["users"].insert_one({
             "_id": admin_user_id,
             "account_id": admin_acc_id,
-            "full_name": "Quản Trị Viên Sàn",
-            "phone_number": "0999999999",
-            "email": "admin@auction.local",
+            "full_name": "Quản trị viên",
+            "phone_number": bootstrap_phone,
+            "email": bootstrap_email,
             "reputation_score": 100,
-            "verification_status": "VERIFIED"
+            "verification_status": "UNVERIFIED",
+            "created_at": datetime.now()
         })
         mongo_db["wallets"].insert_one({
-            "_id": str(uuid.uuid4()),
-            "user_id": admin_user_id,
-            "available_balance": 1000000000.0,
-            "frozen_balance": 0.0,
-            "status": "ACTIVE",
-            "created_at": datetime.now(),
-            "wallet_type": "USER_WALLET",
-            "notes": "Ví người dùng của Admin"
+            "_id": str(uuid.uuid4()), "user_id": admin_user_id,
+            "available_balance": 0.0, "frozen_balance": 0.0,
+            "status": "ACTIVE", "created_at": datetime.now(), "wallet_type": "USER_WALLET"
         })
+
+    mongo_db["admin_audit_logs"].create_index([("created_at", DESCENDING)])
+    mongo_db["admin_audit_logs"].create_index([("target_type", ASCENDING), ("target_id", ASCENDING)])
 
     print("Khởi tạo MongoDB auction_db thành công với đầy đủ Collections, Indexes và Seed data.")

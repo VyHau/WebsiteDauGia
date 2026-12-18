@@ -68,6 +68,11 @@ services:
       - MAILTRAP_FROM_NAME=${MAILTRAP_FROM_NAME:-The Curator Auction House}
       - ESCROW_SYSTEM_ID=${ESCROW_SYSTEM_ID}
       - ADMIN_SYSTEM_ID=${ADMIN_SYSTEM_ID}
+      - JWT_SECRET_KEY
+      - ADMIN_BOOTSTRAP_USERNAME
+      - ADMIN_BOOTSTRAP_PASSWORD
+      - ADMIN_BOOTSTRAP_EMAIL
+      - ADMIN_BOOTSTRAP_PHONE
       - TZ=Asia/Ho_Chi_Minh
     volumes:
       - ./backend:/app
