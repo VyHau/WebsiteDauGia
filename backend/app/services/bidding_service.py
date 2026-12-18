@@ -54,6 +54,10 @@ class BiddingService:
         auction = db.query(Auction).filter(Auction.id == auction_id).with_for_update().first()
         if not auction:
             raise HTTPException(status_code=404, detail="Không tìm thấy phiên đấu giá")
+
+        moderation_status = getattr(auction, "moderation_status", None)
+        if moderation_status not in (None, "AUTO_APPROVED", "APPROVED"):
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên đấu giá")
             
         if auction.status != AuctionStatus.ACTIVE:
             raise HTTPException(status_code=400, detail="Phiên đấu giá đang không hoạt động")

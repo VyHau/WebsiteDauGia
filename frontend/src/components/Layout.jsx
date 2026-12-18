@@ -89,7 +89,7 @@ const Layout = () => {
                             <div className="absolute top-full left-1/2 -translate-x-1/2 w-64 bg-white border border-borderline shadow-xl rounded-sm opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top -translate-y-2 group-hover:translate-y-0">
                                 <ul className="py-2">
                                     <li><Link to="/auctions/create" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Tạo phiên đấu giá mới</Link></li>
-                                    <li><Link to="/profile" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Quản lý phiên đấu giá</Link></li>
+                                    <li><Link to="/my-auctions" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Quản lý phiên đấu giá</Link></li>
                                     <li><Link to="/profile" className="block px-6 py-3 text-xs text-charcoal hover:bg-parchment/60 hover:text-gold-dark transition-colors">Đơn hàng cần giao</Link></li>
                                 </ul>
                             </div>

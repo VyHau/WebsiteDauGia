@@ -12,5 +12,9 @@ celery_app = Celery(
 celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",
-    accept_content=["json"]
+    accept_content=["json"],
+    imports=("app.worker.moderation_tasks",),
+    task_acks_late=True,
+    worker_prefetch_multiplier=1,
+    task_track_started=True,
 )

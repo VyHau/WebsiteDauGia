@@ -12,6 +12,8 @@ import AdminGuard from './components/admin/AdminGuard';
 import AdminLayout from './components/admin/AdminLayout';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminResourcePage from './pages/admin/AdminResourcePage';
+import AdminModerationPage from './pages/admin/AdminModerationPage';
+import MyAuctions from './pages/MyAuctions';
 import { Navigate } from 'react-router-dom';
 
 function App() {
@@ -21,6 +23,7 @@ function App() {
         <Route element={<AdminGuard />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboard />} />
+            <Route path="moderation" element={<AdminModerationPage />} />
             <Route path=":resource" element={<AdminResourcePage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
@@ -29,6 +32,7 @@ function App() {
           <Route index element={<Home />} />
           <Route path="login" element={<Login />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="my-auctions" element={<MyAuctions />} />
           <Route path="ekyc" element={<EKyc />} />
           <Route path="auctions" element={<AuctionList />} />
           <Route path="auctions/create" element={<CreateAuction />} />
