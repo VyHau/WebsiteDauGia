@@ -99,7 +99,7 @@ function formatHistoryDetail(item) {
 
 const Criteria = ({ title, values }) => (
   <div>
-    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{title}</div>
+    <div className="mb-2 text-xs font-semibold text-muted">{title}</div>
     <div className="grid gap-2 sm:grid-cols-2">
       {Object.entries(values || {}).map(([key, value]) => {
         const inverse = key.startsWith('contains_') || key.startsWith('suspected_');
@@ -107,7 +107,7 @@ const Criteria = ({ title, values }) => (
         return (
           <div
             key={key}
-            className={`flex items-center justify-between rounded border p-2 text-xs ${
+            className={`flex items-center justify-between rounded-xl border p-2.5 text-xs ${
               failed == null
                 ? 'border-slate-200 bg-slate-50 text-slate-700'
                 : failed
@@ -266,15 +266,15 @@ export default function AdminModerationPage() {
                 setPage(1);
                 setStatus(active ? '' : card.filterValue);
               }}
-              className={`rounded border bg-white p-4 text-left transition hover:border-gold ${
-                active ? 'border-gold ring-1 ring-gold/30' : 'border-[#EAE7DF]'
+              className={`rounded-2xl border bg-white p-4 text-left shadow-luxury transition hover:border-gold hover:-translate-y-0.5 ${
+                active ? 'border-gold ring-2 ring-gold/25' : 'border-[#EAE7DF]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                <span className="text-xs font-medium text-muted">
                   {card.label}
                 </span>
-                <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${card.tone}`}>
+                <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.tone}`}>
                   <Icon size={16} />
                 </span>
               </div>
@@ -286,7 +286,7 @@ export default function AdminModerationPage() {
 
       {/* Bật/tắt chế độ tự động xét duyệt */}
       {settings && (
-        <section className="flex flex-wrap items-center gap-4 rounded border border-[#EAE7DF] bg-white px-5 py-3.5 text-sm">
+        <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#EAE7DF] bg-white px-5 py-3.5 text-sm shadow-luxury">
           <span className="font-serif font-semibold text-charcoal">Tự động xét duyệt:</span>
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-charcoal">
             <input
@@ -308,7 +308,7 @@ export default function AdminModerationPage() {
       )}
 
       {/* Danh sách hàng chờ kiểm duyệt */}
-      <section className="overflow-hidden rounded border border-[#EAE7DF] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-luxury">
         <div className="flex flex-wrap items-center gap-3 border-b border-borderline p-4">
           <h2 className="mr-auto font-serif text-lg font-semibold">Danh sách xét duyệt phiên</h2>
           <div className="relative">
@@ -320,7 +320,7 @@ export default function AdminModerationPage() {
                 setQuery(e.target.value);
               }}
               placeholder="Tìm tên, mã, danh mục"
-              className="border border-borderline py-2 pl-8 pr-3 text-sm"
+              className="rounded-lg border border-borderline py-2 pl-8 pr-3 text-sm outline-none focus:border-gold"
             />
           </div>
           <select
@@ -329,7 +329,7 @@ export default function AdminModerationPage() {
               setPage(1);
               setStatus(e.target.value);
             }}
-            className="border border-borderline px-3 py-2 text-sm"
+            className="rounded-lg border border-borderline px-3 py-2 text-sm outline-none focus:border-gold"
           >
             <option value="">Tất cả trạng thái</option>
             <option value="PENDING,PROCESSING,PENDING_REVIEW">Đang chờ duyệt</option>
@@ -340,7 +340,7 @@ export default function AdminModerationPage() {
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            className="border border-borderline px-3 py-2 text-sm"
+            className="rounded-lg border border-borderline px-3 py-2 text-sm outline-none focus:border-gold"
           >
             <option value="newest">Mới nhất</option>
             <option value="oldest">Cũ nhất</option>
@@ -349,7 +349,7 @@ export default function AdminModerationPage() {
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[800px] text-left text-sm">
-            <thead className="bg-[#FAF9F6] text-[10px] uppercase tracking-wider text-muted">
+            <thead className="bg-[#FAF9F6] text-[11px] font-semibold text-muted">
               <tr>
                 <th className="p-3">Vật phẩm</th>
                 <th className="p-3">Danh mục / Người đăng</th>
@@ -445,7 +445,7 @@ export default function AdminModerationPage() {
           <aside className="h-full w-full max-w-2xl overflow-y-auto bg-white p-5 shadow-2xl sm:p-7">
             <div className="flex items-start justify-between">
               <div>
-                <div className="text-xs uppercase tracking-widest text-gold-dark">Chi tiết xét duyệt</div>
+                <div className="text-xs font-semibold text-gold-dark">Chi tiết xét duyệt</div>
                 <h2 className="mt-2 font-serif text-2xl font-semibold">{selected.product_name}</h2>
               </div>
               <button onClick={() => setSelected(null)}>
@@ -504,7 +504,7 @@ export default function AdminModerationPage() {
                       setAction('approve');
                       setConfirm(true);
                     }}
-                    className="inline-flex items-center gap-1 bg-emerald-800 px-3 py-2 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white shadow-sm"
                   >
                     <Check size={15} />
                     Phê duyệt
@@ -514,7 +514,7 @@ export default function AdminModerationPage() {
                       setAction('request_edit');
                       setConfirm(false);
                     }}
-                    className="border border-amber-500 px-3 py-2 text-xs"
+                    className="rounded-lg border border-amber-500 px-3.5 py-2 text-xs font-medium"
                   >
                     Yêu cầu chỉnh sửa
                   </button>
@@ -523,13 +523,13 @@ export default function AdminModerationPage() {
                       setAction('reject');
                       setConfirm(false);
                     }}
-                    className="border border-red-300 px-3 py-2 text-xs text-red-800"
+                    className="rounded-lg border border-red-300 px-3.5 py-2 text-xs font-medium text-red-800"
                   >
                     Từ chối
                   </button>
                   <button
                     onClick={() => rerun(selected.auction_id)}
-                    className="inline-flex items-center gap-1 border border-borderline px-3 py-2 text-xs"
+                    className="inline-flex items-center gap-1 rounded-lg border border-borderline px-3.5 py-2 text-xs font-medium"
                   >
                     <RefreshCw size={14} />
                     Xét duyệt lại
@@ -545,13 +545,13 @@ export default function AdminModerationPage() {
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
                       rows={3}
-                      className="mt-1 w-full border border-borderline p-3 text-sm"
+                      className="input-luxury mt-1 w-full text-sm"
                       placeholder="Nhập lý do cho quyết định này"
                     />
                     <button
                       onClick={() => setConfirm(true)}
                       disabled={action !== 'approve' && !reason.trim()}
-                      className="mt-2 border border-mahogany px-4 py-2 text-xs font-semibold disabled:opacity-40"
+                      className="mt-2 rounded-lg border border-mahogany px-4 py-2 text-xs font-semibold disabled:opacity-40"
                     >
                       Tiếp tục
                     </button>
@@ -562,7 +562,7 @@ export default function AdminModerationPage() {
 
             {confirm && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                <div className="w-full max-w-md rounded bg-white p-6 shadow-xl">
+                <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                   <div className="flex items-center gap-2 font-serif text-xl">
                     <AlertTriangle className="text-amber-600" />
                     Xác nhận quyết định
