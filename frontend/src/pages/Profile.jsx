@@ -264,21 +264,21 @@ export default function Profile() {
         }
     };
 
-    if(!profile) return <div className="p-20 text-center uppercase tracking-widest text-muted">Đang tải hồ sơ...</div>;
+    if(!profile) return <div className="p-20 text-center text-sm text-muted">Đang tải hồ sơ...</div>;
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 relative animate-fade-in">
             {/* Top Collector Header */}
-            <div className="bg-gradient-to-r from-mahogany-deep via-[#3A2B20] to-mahogany-deep text-parchment p-8 sm:p-10 rounded-sm border border-gold/30 shadow-luxury mb-10 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="bg-gradient-to-r from-mahogany-deep via-[#3A2B20] to-mahogany-deep text-parchment p-8 sm:p-10 rounded-2xl border border-gold/30 shadow-luxury-lg mb-10 flex flex-col md:flex-row items-center justify-between gap-6">
                 <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
                     <div className="w-20 h-20 rounded-full bg-mahogany border-2 border-gold flex items-center justify-center text-gold font-serif font-bold text-3xl shadow-lg shrink-0">
                         {profile.full_name ? profile.full_name.charAt(0).toUpperCase() : <UserIcon className="w-8 h-8 text-gold" />}
                     </div>
                     <div>
                         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
-                            <span className="text-[10px] uppercase tracking-[0.2em] text-gold font-bold">Hồ Sơ Nhà Sưu Tầm</span>
-                            <span className="bg-gold/20 text-gold-light border border-gold/40 text-[9px] uppercase px-2 py-0.5 rounded-sm font-semibold">
-                                Hội Viên Danh Dự
+                            <span className="text-xs text-gold font-semibold">Hồ sơ nhà sưu tầm</span>
+                            <span className="bg-gold/20 text-gold-light border border-gold/40 text-[10px] px-2.5 py-0.5 rounded-full font-medium">
+                                Hội viên danh dự
                             </span>
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-serif text-white font-bold mb-1">{profile.full_name}</h1>
@@ -287,15 +287,15 @@ export default function Profile() {
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <div className="bg-white/10 backdrop-blur-sm border border-gold/40 px-5 py-3 rounded-sm text-center">
-                        <span className="text-[9px] uppercase tracking-widest text-[#D4CFC9] block mb-0.5">Điểm Uy Tín Sàn</span>
+                    <div className="bg-white/10 backdrop-blur-sm border border-gold/40 px-5 py-3 rounded-xl text-center">
+                        <span className="text-[10px] text-[#D4CFC9] block mb-0.5">Điểm uy tín sàn</span>
                         <span className="text-xl font-serif font-bold text-gold flex items-center justify-center gap-1.5">
                             <Award className="w-4 h-4 text-gold" /> {profile.reputation_score} / 100
                         </span>
                     </div>
-                    <div className="bg-white/10 backdrop-blur-sm border border-gold/40 px-5 py-3 rounded-sm text-center">
-                        <span className="text-[9px] uppercase tracking-widest text-[#D4CFC9] block mb-0.5">Xác Thực eKYC</span>
-                        <span className={`text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1 mt-1 ${profile.verification_status === 'VERIFIED' ? 'text-emerald-400' : 'text-amber-300'}`}>
+                    <div className="bg-white/10 backdrop-blur-sm border border-gold/40 px-5 py-3 rounded-xl text-center">
+                        <span className="text-[10px] text-[#D4CFC9] block mb-0.5">Xác thực eKYC</span>
+                        <span className={`text-xs font-bold flex items-center justify-center gap-1 mt-1 ${profile.verification_status === 'VERIFIED' ? 'text-emerald-400' : 'text-amber-300'}`}>
                             <ShieldCheck className="w-3.5 h-3.5" /> {profile.verification_status}
                         </span>
                     </div>
@@ -304,11 +304,11 @@ export default function Profile() {
             
             {showSuccessPopup && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div className="bg-white max-w-sm w-full p-8 shadow-2xl border border-borderline text-center rounded-sm">
+                    <div className="bg-white max-w-sm w-full p-8 shadow-2xl border border-borderline text-center rounded-2xl">
                         <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-green-200">
                             <ShieldCheck className="w-8 h-8 text-green-600" />
                         </div>
-                        <h3 className="text-2xl font-serif text-charcoal mb-2 font-bold">Thành Công!</h3>
+                        <h3 className="text-2xl font-serif text-charcoal mb-2 font-bold">Thành công!</h3>
                         <p className="text-sm text-muted mb-6">Bạn đã nạp thêm ngân lượng thành công.</p>
                         <button onClick={() => setShowSuccessPopup(false)} className="btn-luxury-gold w-full py-3 text-xs">
                             Hoàn tất
@@ -319,11 +319,11 @@ export default function Profile() {
 
             {showDepositModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-sm">
-                        <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 font-bold">Nạp Thêm Ngân Lượng</h3>
+                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-2xl">
+                        <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 font-bold">Nạp thêm ngân lượng</h3>
                         <div className="space-y-6">
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Số tiền cần nạp (VNĐ)</label>
+                                <label className="block text-xs text-muted mb-2 font-medium">Số tiền cần nạp (VNĐ)</label>
                                 <input 
                                     type="number" 
                                     min="10000"
@@ -339,7 +339,7 @@ export default function Profile() {
                                             key={val} 
                                             type="button" 
                                             onClick={() => setDepositAmount(val.toString())}
-                                            className="border border-borderline py-1.5 text-xs hover:border-gold hover:bg-parchment text-charcoal font-medium rounded-sm transition-all"
+                                            className="border border-borderline py-1.5 text-xs hover:border-gold hover:bg-parchment text-charcoal font-medium rounded-lg transition-all"
                                         >
                                             {val.toLocaleString('vi-VN')}đ
                                         </button>
@@ -352,11 +352,11 @@ export default function Profile() {
                                     onClick={handleDeposit} 
                                     className="btn-luxury-gold w-full py-3.5 text-xs font-bold"
                                 >
-                                    Xác Nhận Nạp Tiền
+                                    Xác nhận nạp tiền
                                 </button>
                             </div>
                             <div className="pt-2 border-t border-borderline">
-                                <button onClick={() => setShowDepositModal(false)} className="w-full border border-borderline py-2.5 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm">Hủy</button>
+                                <button onClick={() => setShowDepositModal(false)} className="w-full border border-borderline py-2.5 text-xs font-semibold hover:bg-gray-50 rounded-lg">Hủy</button>
                             </div>
                         </div>
                     </div>
@@ -365,22 +365,22 @@ export default function Profile() {
 
             {showPinModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-sm">
-                        <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 font-bold">Cài đặt Mã PIN Bảo mật</h3>
+                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-2xl">
+                        <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 font-bold">Cài đặt mã PIN bảo mật</h3>
                         
                         <div id="recaptcha-container" className="mb-4"></div>
 
                         {pinStep === 1 && (
                             <div className="space-y-6">
                                 <div>
-                                    <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Số điện thoại xác thực</label>
+                                    <label className="block text-xs text-muted mb-2 font-medium">Số điện thoại xác thực</label>
                                     <div className="input-luxury w-full bg-gray-100 text-charcoal opacity-70 cursor-not-allowed font-mono">
                                         {profile?.phone_number}
                                     </div>
-                                    <p className="text-[10px] text-muted mt-2 italic">Mã OTP sẽ được gửi qua SMS đến số điện thoại đăng ký tài khoản của bạn.</p>
+                                    <p className="text-[11px] text-muted mt-2 italic">Mã OTP sẽ được gửi qua SMS đến số điện thoại đăng ký tài khoản của bạn.</p>
                                 </div>
                                 <div className="flex gap-4 pt-4 border-t border-borderline">
-                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm">Hủy</button>
+                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-xs font-semibold hover:bg-gray-50 rounded-lg">Hủy</button>
                                     <button onClick={handleSendOTP} disabled={pinLoading} className="flex-1 btn-luxury-gold py-3 text-xs font-bold disabled:opacity-50">
                                         {pinLoading ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Gửi mã OTP'}
                                     </button>
@@ -391,7 +391,7 @@ export default function Profile() {
                         {pinStep === 2 && (
                             <div className="space-y-6">
                                 <div>
-                                    <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Nhập mã OTP</label>
+                                    <label className="block text-xs text-muted mb-2 font-medium">Nhập mã OTP</label>
                                     <input 
                                         type="text" 
                                         placeholder="6 chữ số" 
@@ -404,12 +404,12 @@ export default function Profile() {
                                         {countdown > 0 ? (
                                             <span className="text-xs text-muted">Gửi lại sau {countdown}s</span>
                                         ) : (
-                                            <button onClick={handleSendOTP} disabled={pinLoading} className="text-xs text-gold-dark font-bold uppercase tracking-widest hover:underline">Gửi lại mã OTP</button>
+                                            <button onClick={handleSendOTP} disabled={pinLoading} className="text-xs text-gold-dark font-semibold hover:underline">Gửi lại mã OTP</button>
                                         )}
                                     </div>
                                 </div>
                                 <div className="flex gap-4 pt-4 border-t border-borderline">
-                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm">Hủy</button>
+                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-xs font-semibold hover:bg-gray-50 rounded-lg">Hủy</button>
                                     <button onClick={handleVerifyOTP} disabled={pinLoading} className="flex-1 btn-luxury-gold py-3 text-xs font-bold disabled:opacity-50">
                                         {pinLoading ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Xác thực OTP'}
                                     </button>
@@ -420,7 +420,7 @@ export default function Profile() {
                         {pinStep === 3 && (
                             <div className="space-y-6">
                                 <div>
-                                    <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Mã PIN Mới (6 chữ số)</label>
+                                    <label className="block text-xs text-muted mb-2 font-medium">Mã PIN mới (6 chữ số)</label>
                                     <input 
                                         type="password" 
                                         placeholder="••••••" 
@@ -431,7 +431,7 @@ export default function Profile() {
                                     />
                                 </div>
                                 <div className="flex gap-4 pt-4 border-t border-borderline">
-                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm">Hủy</button>
+                                    <button onClick={closePinModal} className="flex-1 border border-borderline py-3 text-xs font-semibold hover:bg-gray-50 rounded-lg">Hủy</button>
                                     <button onClick={handleSetupPIN} disabled={pinLoading} className="flex-1 btn-luxury-dark py-3 text-xs font-bold disabled:opacity-50">
                                         {pinLoading ? <Loader className="w-4 h-4 animate-spin mx-auto" /> : 'Lưu mã PIN'}
                                     </button>
@@ -444,11 +444,11 @@ export default function Profile() {
 
             {showShippingModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-sm">
+                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-2xl">
                         <h3 className="text-2xl font-serif text-charcoal mb-6 border-b border-borderline pb-4 font-bold">Cập nhật vận đơn</h3>
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Đơn vị vận chuyển</label>
+                                <label className="block text-xs text-muted mb-1 font-medium">Đơn vị vận chuyển</label>
                                 <input 
                                     type="text" 
                                     placeholder="VD: GHTK, Viettel Post, DHL..." 
@@ -458,7 +458,7 @@ export default function Profile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Mã vận đơn (Tracking Number)</label>
+                                <label className="block text-xs text-muted mb-1 font-medium">Mã vận đơn</label>
                                 <input 
                                     type="text" 
                                     placeholder="Nhập mã số vận đơn của bạn" 
@@ -468,7 +468,7 @@ export default function Profile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Ngày dự kiến giao tới</label>
+                                <label className="block text-xs text-muted mb-1 font-medium">Ngày dự kiến giao tới</label>
                                 <input 
                                     type="date" 
                                     className="input-luxury w-full"
@@ -477,7 +477,7 @@ export default function Profile() {
                                 />
                             </div>
                             <div className="flex gap-4 pt-4 border-t border-borderline">
-                                <button onClick={() => setShowShippingModal(null)} className="flex-1 border border-borderline py-2.5 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm">Hủy</button>
+                                <button onClick={() => setShowShippingModal(null)} className="flex-1 border border-borderline py-2.5 text-xs font-semibold hover:bg-gray-50 rounded-lg">Hủy</button>
                                 <button onClick={handleUpdateShipping} className="flex-1 btn-luxury-gold py-2.5 text-xs font-bold">Xác nhận gửi</button>
                             </div>
                         </div>
@@ -487,14 +487,14 @@ export default function Profile() {
 
             {showDisputeModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div role="dialog" aria-modal="true" aria-labelledby="dispute-title" className="max-h-[92vh] overflow-y-auto bg-white max-w-md w-full p-6 shadow-2xl border border-borderline rounded-sm">
+                    <div role="dialog" aria-modal="true" aria-labelledby="dispute-title" className="max-h-[92vh] overflow-y-auto bg-white max-w-md w-full p-6 shadow-2xl border border-borderline rounded-2xl">
                         <h3 id="dispute-title" className="text-2xl font-serif text-charcoal mb-2 border-b border-borderline pb-4 font-bold">Gửi khiếu nại đơn hàng</h3>
                         <p className="text-[11px] text-muted mb-5 leading-relaxed">
                             Sàn giữ tiền trong lúc Admin xem xét. Nếu khiếu nại được chấp nhận, bạn sẽ nhận lại toàn bộ tiền vào ví. Nếu bị từ chối, người bán sẽ nhận tiền sau khi trừ phí sàn.
                         </p>
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Lý do khiếu nại</label>
+                                <label className="block text-xs text-muted mb-1 font-medium">Lý do khiếu nại</label>
                                 <input
                                     type="text"
                                     placeholder="VD: Sản phẩm bị vỡ, sai mô tả, thiếu phụ kiện..."
@@ -505,7 +505,7 @@ export default function Profile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Mô tả chi tiết</label>
+                                <label className="block text-xs text-muted mb-1 font-medium">Mô tả chi tiết</label>
                                 <textarea
                                     rows="3"
                                     placeholder="Mô tả rõ tình trạng sản phẩm khi nhận..."
@@ -516,12 +516,12 @@ export default function Profile() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-1 font-bold">Ảnh bằng chứng (tùy chọn, có thể chọn nhiều ảnh)</label>
+                                <label className="block text-xs text-muted mb-1 font-medium">Ảnh bằng chứng (tùy chọn, có thể chọn nhiều ảnh)</label>
                                 <input
                                     type="file"
                                     multiple
                                     accept="image/jpeg,image/png,image/webp"
-                                    className="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-sm file:border file:border-borderline file:bg-parchment file:text-xs file:font-semibold"
+                                    className="w-full text-xs text-muted file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-borderline file:bg-parchment file:text-xs file:font-semibold"
                                     onChange={(e) => setDisputeFiles(Array.from(e.target.files || []))}
                                 />
                                 {disputeFiles.length > 0 && (
@@ -537,7 +537,7 @@ export default function Profile() {
                                         setDisputeInfo({ reason: '', description: '' });
                                         setDisputeFiles([]);
                                     }}
-                                    className="flex-1 border border-borderline py-2.5 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm"
+                                    className="flex-1 border border-borderline py-2.5 text-xs font-semibold hover:bg-gray-50 rounded-lg"
                                 >
                                     Hủy
                                 </button>
@@ -545,7 +545,7 @@ export default function Profile() {
                                     type="button"
                                     disabled={disputeSubmitting}
                                     onClick={handleCreateDispute}
-                                    className="flex-1 bg-seal text-white py-2.5 text-xs uppercase tracking-widest font-bold hover:opacity-90 rounded-sm disabled:opacity-50"
+                                    className="flex-1 bg-seal text-white py-2.5 text-xs font-semibold hover:opacity-90 rounded-lg disabled:opacity-50"
                                 >
                                     {disputeSubmitting ? 'Đang gửi...' : 'Gửi khiếu nại'}
                                 </button>
@@ -557,13 +557,13 @@ export default function Profile() {
 
             {showReviewModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-sm">
+                    <div className="bg-white max-w-md w-full p-8 shadow-2xl border border-borderline rounded-2xl">
                         <h3 className="text-2xl font-serif text-charcoal mb-2 border-b border-borderline pb-4 font-bold">Đánh giá hiện vật</h3>
-                        <p className="text-[10px] text-muted uppercase tracking-widest mb-6">Trải nghiệm của bạn giúp cộng đồng tin cậy hơn</p>
+                        <p className="text-xs text-muted mb-6">Trải nghiệm của bạn giúp cộng đồng tin cậy hơn</p>
                         
                         <div className="space-y-6">
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-3 font-bold text-center">Mức độ hài lòng ({reviewInfo.rating} sao)</label>
+                                <label className="block text-xs text-muted mb-3 font-medium text-center">Mức độ hài lòng ({reviewInfo.rating} sao)</label>
                                 <div className="flex justify-center gap-2 text-gold">
                                     {[1, 2, 3, 4, 5].map(star => (
                                         <button 
@@ -577,7 +577,7 @@ export default function Profile() {
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Cảm nhận chi tiết</label>
+                                <label className="block text-xs text-muted mb-2 font-medium">Cảm nhận chi tiết</label>
                                 <textarea 
                                     rows="4"
                                     placeholder="Vật phẩm có đúng như mô tả? Đóng gói như thế nào?..." 
@@ -587,7 +587,7 @@ export default function Profile() {
                                 />
                             </div>
                             <div className="flex gap-4 pt-4 border-t border-borderline">
-                                <button onClick={() => setShowReviewModal(null)} className="flex-1 border border-borderline py-2.5 text-xs uppercase tracking-widest font-bold hover:bg-gray-50 rounded-sm">Hủy</button>
+                                <button onClick={() => setShowReviewModal(null)} className="flex-1 border border-borderline py-2.5 text-xs font-semibold hover:bg-gray-50 rounded-lg">Hủy</button>
                                 <button onClick={handleReview} className="flex-1 btn-luxury-dark py-2.5 text-xs font-bold">Gửi đánh giá</button>
                             </div>
                         </div>
@@ -598,27 +598,27 @@ export default function Profile() {
             <div className="flex flex-col lg:flex-row gap-10">
                  {/* Cột Trái: Quản lý ngân lượng & Bảo mật */}
                  <div className="w-full lg:w-1/3 space-y-6">
-                      <div className="bg-white border border-borderline p-7 rounded-sm shadow-luxury">
+                      <div className="bg-white border border-borderline p-7 rounded-2xl shadow-luxury">
                            <h3 className="font-serif text-lg font-bold mb-4 text-charcoal flex items-center gap-2 border-b border-borderline pb-3">
                                <WalletIcon className="w-5 h-5 text-gold-dark"/> 
-                               <span>Quản Lý Ngân Lượng</span>
+                               <span>Quản lý ngân lượng</span>
                            </h3>
                            <div className="space-y-4 mb-6">
-                               <div className="bg-parchment p-3 rounded-sm border border-borderline">
-                                   <span className="text-[10px] uppercase tracking-widest text-muted block mb-0.5">Số dư khả dụng</span>
+                               <div className="bg-parchment p-3.5 rounded-xl border border-borderline">
+                                   <span className="text-[11px] text-muted block mb-0.5">Số dư khả dụng</span>
                                    <span className="text-2xl font-serif font-bold text-charcoal">
                                        {(profile.wallet?.available_balance || 0).toLocaleString('vi-VN')} <span className="text-xs font-sans text-muted">đ</span>
                                    </span>
                                </div>
-                               <div className="bg-parchment p-3 rounded-sm border border-borderline">
-                                   <span className="text-[10px] uppercase tracking-widest text-muted block mb-0.5">Đóng băng (Ký quỹ Escrow)</span>
+                               <div className="bg-parchment p-3.5 rounded-xl border border-borderline">
+                                   <span className="text-[11px] text-muted block mb-0.5">Đóng băng (ký quỹ Escrow)</span>
                                    <span className="text-xl font-serif font-bold text-mahogany">
                                        {(profile.wallet?.frozen_balance || 0).toLocaleString('vi-VN')} <span className="text-xs font-sans text-muted">đ</span>
                                    </span>
                                </div>
                            </div>
                            <button onClick={() => setShowDepositModal(true)} className="w-full btn-luxury-gold py-3 text-xs mb-3">
-                               Nạp Thêm Tiền Vào Ví
+                               Nạp thêm tiền vào ví
                            </button>
 
                            {/* PIN Status */}
@@ -626,33 +626,33 @@ export default function Profile() {
                                {profile.wallet?.has_pin ? (
                                    <>
                                        <div className="flex items-center justify-between text-xs mb-3">
-                                           <span className="text-muted flex items-center gap-1.5 font-medium"><Lock className="w-4 h-4 text-emerald-600"/> Mã PIN Giao Dịch</span>
-                                           <span className="font-bold text-emerald-700 uppercase tracking-widest text-[9px] bg-emerald-50 px-2 py-0.5 border border-emerald-200 rounded-sm">Đã kích hoạt</span>
+                                           <span className="text-muted flex items-center gap-1.5 font-medium"><Lock className="w-4 h-4 text-emerald-600"/> Mã PIN giao dịch</span>
+                                           <span className="font-semibold text-emerald-700 text-[10px] bg-emerald-50 px-2.5 py-0.5 border border-emerald-200 rounded-full">Đã kích hoạt</span>
                                        </div>
                                        <div className="flex gap-2">
-                                           <button onClick={() => setShowPinModal(true)} className="flex-1 bg-mahogany text-white text-[10px] uppercase tracking-widest font-bold py-2 rounded-sm hover:bg-mahogany-dark transition-colors">Đổi PIN</button>
-                                           <button onClick={() => setShowPinModal(true)} className="flex-1 border border-borderline text-[10px] uppercase tracking-widest font-bold text-muted hover:bg-gray-50 transition-colors rounded-sm">Quên PIN</button>
+                                           <button onClick={() => setShowPinModal(true)} className="flex-1 bg-mahogany text-white text-xs font-semibold py-2 rounded-lg hover:bg-mahogany-dark transition-colors">Đổi PIN</button>
+                                           <button onClick={() => setShowPinModal(true)} className="flex-1 border border-borderline text-xs font-semibold text-muted hover:bg-gray-50 transition-colors rounded-lg">Quên PIN</button>
                                        </div>
                                    </>
                                ) : (
-                                   <button onClick={() => setShowPinModal(true)} className="w-full flex items-center justify-center gap-2 border border-borderline text-xs py-2.5 uppercase tracking-widest font-bold hover:bg-gray-50 transition-colors rounded-sm text-charcoal">
-                                       <Lock className="w-3.5 h-3.5 text-gold-dark" /> Cài đặt mã PIN Bảo mật
+                                   <button onClick={() => setShowPinModal(true)} className="w-full flex items-center justify-center gap-2 border border-borderline text-xs py-2.5 font-semibold hover:bg-gray-50 transition-colors rounded-lg text-charcoal">
+                                       <Lock className="w-3.5 h-3.5 text-gold-dark" /> Cài đặt mã PIN bảo mật
                                    </button>
                                )}
                            </div>
                       </div>
 
                       {/* eKYC Status Card */}
-                      <div className="bg-white border border-borderline p-7 rounded-sm shadow-luxury">
+                      <div className="bg-white border border-borderline p-7 rounded-2xl shadow-luxury">
                            <div className="flex justify-between items-center mb-4 border-b border-borderline pb-3">
-                                <h3 className="font-serif text-lg font-bold text-charcoal">Thẩm Định Danh Tính</h3>
+                                <h3 className="font-serif text-lg font-bold text-charcoal">Thẩm định danh tính</h3>
                                 <ShieldCheck className={`w-5 h-5 ${profile.verification_status === 'VERIFIED' ? 'text-emerald-600' : 'text-amber-500'}`} />
                            </div>
                            
                            <div className="space-y-4">
                                 <div className="flex items-center justify-between text-xs">
                                     <span className="text-muted">Cấp độ xác thực:</span>
-                                    <strong className={`uppercase tracking-widest text-[10px] px-2.5 py-1 rounded-sm border ${profile.verification_status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                                    <strong className={`text-[11px] px-2.5 py-1 rounded-full border ${profile.verification_status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
                                         {profile.verification_status}
                                     </strong>
                                 </div>
@@ -661,18 +661,18 @@ export default function Profile() {
                                         onClick={() => navigate('/ekyc')}
                                         className="w-full btn-luxury-dark py-2.5 text-xs text-center block mt-2"
                                      >
-                                         Khởi động Thẩm định eKYC
+                                         Khởi động thẩm định eKYC
                                      </button>
                                 )}
                            </div>
                       </div>
 
                       {profile.is_admin && (
-                           <div className="bg-mahogany-deep text-parchment p-6 rounded-sm border border-gold/40 shadow-luxury">
-                                <h3 className="font-serif text-lg mb-2 text-gold font-bold">Khu Vực Quản Trị Sàn</h3>
+                           <div className="bg-mahogany-deep text-parchment p-6 rounded-2xl border border-gold/40 shadow-luxury">
+                                <h3 className="font-serif text-lg mb-2 text-gold font-bold">Khu vực quản trị sàn</h3>
                                 <p className="text-xs text-[#CFC7C0] mb-4">Bạn có quyền giải quyết tranh chấp ký quỹ Escrow và xử lý khiếu nại.</p>
                                 <button onClick={() => navigate('/admin/disputes')} className="btn-luxury-gold py-2.5 text-xs w-full text-center">
-                                     Xử Lý Tranh Chấp Escrow
+                                     Xử lý tranh chấp Escrow
                                 </button>
                            </div>
                       )}
@@ -681,20 +681,20 @@ export default function Profile() {
                  {/* Cột Phải: Bảng Lịch sử Mua & Bán */}
                  <div className="w-full lg:w-2/3 space-y-8">
                       {/* Lịch sử Mua */}
-                      <div className="bg-white border border-borderline p-7 rounded-sm shadow-luxury">
+                      <div className="bg-white border border-borderline p-7 rounded-2xl shadow-luxury">
                            <h3 className="font-serif text-xl border-b border-borderline pb-4 mb-6 text-charcoal font-bold flex items-center justify-between">
-                               <span>Lịch Sử Trúng Thầu (Đơn Hàng Mua)</span>
+                               <span>Lịch sử trúng thầu (đơn hàng mua)</span>
                                <span className="text-xs font-sans text-muted font-normal">{purchases.length} đơn</span>
                            </h3>
                            <div className="overflow-x-auto">
                                <table className="w-full text-left border-collapse">
                                    <thead>
-                                       <tr className="border-b border-borderline text-[10px] uppercase tracking-widest text-muted">
-                                           <th className="pb-3 font-bold">Hiện Vật</th>
-                                           <th className="pb-3 font-bold">Thời gian</th>
-                                           <th className="pb-3 font-bold text-right">Tổng tiền</th>
-                                           <th className="pb-3 font-bold text-center">Trạng thái</th>
-                                           <th className="pb-3 font-bold text-center">Hành Động</th>
+                                       <tr className="border-b border-borderline text-[11px] text-muted">
+                                           <th className="pb-3 font-semibold">Hiện vật</th>
+                                           <th className="pb-3 font-semibold">Thời gian</th>
+                                           <th className="pb-3 font-semibold text-right">Tổng tiền</th>
+                                           <th className="pb-3 font-semibold text-center">Trạng thái</th>
+                                           <th className="pb-3 font-semibold text-center">Hành động</th>
                                        </tr>
                                    </thead>
                                    <tbody>
@@ -707,28 +707,28 @@ export default function Profile() {
                                                <td className="py-3.5 text-muted text-xs">{p.created_at}</td>
                                                <td className="py-3.5 text-right font-serif font-bold text-mahogany">{p.total_amount.toLocaleString('vi-VN')} đ</td>
                                                <td className="py-3.5 text-center">
-                                                    <span className={`text-[9px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-sm border ${p.is_invoice && p.status === 'PENDING' ? 'border-red-300 text-red-600 bg-red-50' : p.status === 'DISPUTED' ? 'border-amber-300 text-amber-700 bg-amber-50' : p.status === 'REFUNDED' ? 'border-blue-300 text-blue-700 bg-blue-50' : 'border-borderline text-charcoal bg-parchment'}`}>
+                                                    <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${p.is_invoice && p.status === 'PENDING' ? 'border-red-300 text-red-600 bg-red-50' : p.status === 'DISPUTED' ? 'border-amber-300 text-amber-700 bg-amber-50' : p.status === 'REFUNDED' ? 'border-blue-300 text-blue-700 bg-blue-50' : 'border-borderline text-charcoal bg-parchment'}`}>
                                                         {p.is_invoice ? (invoiceStatuses[p.status] || p.status) : (orderStatuses[p.status] || p.status)}
                                                     </span>
                                                </td>
                                                <td className="py-3.5 text-center">
                                                     {p.is_invoice && p.status === 'PENDING' && (
-                                                        <button onClick={() => navigate(`/invoices/${p.invoice_id}/checkout`)} className="bg-mahogany text-white px-3 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-mahogany-dark rounded-sm shadow-sm">
-                                                            Thanh Toán
+                                                        <button onClick={() => navigate(`/invoices/${p.invoice_id}/checkout`)} className="bg-mahogany text-white px-3 py-1 text-[10px] font-semibold hover:bg-mahogany-dark rounded-lg shadow-sm">
+                                                            Thanh toán
                                                         </button>
                                                     )}
                                                     {!p.is_invoice && p.status === 'SHIPPING' && (
                                                         <div className="flex items-center justify-center gap-1.5">
-                                                            <button disabled={!!confirmingOrder} onClick={() => handleConfirmReceipt(p.order_id)} className="bg-gold text-mahogany-deep px-2.5 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-gold-bright rounded-sm shadow-sm">
+                                                            <button disabled={!!confirmingOrder} onClick={() => handleConfirmReceipt(p.order_id)} className="bg-gold text-mahogany-deep px-2.5 py-1 text-[10px] font-semibold hover:bg-gold-bright rounded-lg shadow-sm">
                                                                 {confirmingOrder === p.order_id ? 'Đang xử lý…' : 'Đã nhận hàng'}
                                                             </button>
-                                                            <button disabled={!!confirmingOrder} onClick={() => setShowDisputeModal(p.order_id)} className="border border-seal text-seal px-2.5 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-red-50 rounded-sm">
+                                                            <button disabled={!!confirmingOrder} onClick={() => setShowDisputeModal(p.order_id)} className="border border-seal text-seal px-2.5 py-1 text-[10px] font-semibold hover:bg-red-50 rounded-lg">
                                                                 Khiếu nại
                                                             </button>
                                                         </div>
                                                     )}
                                                     {!p.is_invoice && (p.status === 'RECEIVED' || (p.status === 'COMPLETED' && !p.has_review)) && (
-                                                        <button onClick={() => setShowReviewModal(p.order_id)} className="border border-mahogany text-mahogany px-3 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-mahogany hover:text-white rounded-sm transition-colors">
+                                                        <button onClick={() => setShowReviewModal(p.order_id)} className="border border-mahogany text-mahogany px-3 py-1 text-[10px] font-semibold hover:bg-mahogany hover:text-white rounded-lg transition-colors">
                                                             Đánh giá
                                                         </button>
                                                     )}
@@ -749,20 +749,20 @@ export default function Profile() {
                       </div>
 
                       {/* Lịch sử Bán */}
-                      <div className="bg-white border border-borderline p-7 rounded-sm shadow-luxury">
+                      <div className="bg-white border border-borderline p-7 rounded-2xl shadow-luxury">
                            <h3 className="font-serif text-xl border-b border-borderline pb-4 mb-6 text-charcoal font-bold flex items-center justify-between">
-                               <span>Lịch Sử Bán Hiện Vật (Đơn Hàng Bán)</span>
+                               <span>Lịch sử bán hiện vật (đơn hàng bán)</span>
                                <span className="text-xs font-sans text-muted font-normal">{sales.length} đơn</span>
                            </h3>
                            <div className="overflow-x-auto">
                                <table className="w-full text-left border-collapse">
                                    <thead>
-                                       <tr className="border-b border-borderline text-[10px] uppercase tracking-widest text-muted">
-                                           <th className="pb-3 font-bold">Hiện Vật</th>
-                                           <th className="pb-3 font-bold">Thời gian</th>
-                                           <th className="pb-3 font-bold text-right">Tổng tiền</th>
-                                           <th className="pb-3 font-bold text-center">Trạng thái</th>
-                                           <th className="pb-3 font-bold text-center">Hành Động</th>
+                                       <tr className="border-b border-borderline text-[11px] text-muted">
+                                           <th className="pb-3 font-semibold">Hiện vật</th>
+                                           <th className="pb-3 font-semibold">Thời gian</th>
+                                           <th className="pb-3 font-semibold text-right">Tổng tiền</th>
+                                           <th className="pb-3 font-semibold text-center">Trạng thái</th>
+                                           <th className="pb-3 font-semibold text-center">Hành động</th>
                                        </tr>
                                    </thead>
                                    <tbody>
@@ -775,7 +775,7 @@ export default function Profile() {
                                                <td className="py-3.5 text-muted text-xs">{s.created_at}</td>
                                                <td className="py-3.5 text-right font-serif font-bold text-mahogany">{s.total_amount.toLocaleString('vi-VN')} đ</td>
                                                <td className="py-3.5 text-center">
-                                                    <span className="text-[9px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-sm border border-borderline text-charcoal bg-parchment">
+                                                    <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full border border-borderline text-charcoal bg-parchment">
                                                         {orderStatuses[s.status] || s.status}
                                                     </span>
                                                </td>
@@ -783,9 +783,9 @@ export default function Profile() {
                                                     {s.status === 'PENDING_SHIP' && (
                                                         <button 
                                                             onClick={() => setShowShippingModal(s.order_id)} 
-                                                            className="bg-gold text-mahogany-deep px-3 py-1 text-[9px] uppercase tracking-widest font-bold hover:bg-gold-bright rounded-sm shadow-sm"
+                                                            className="bg-gold text-mahogany-deep px-3 py-1 text-[10px] font-semibold hover:bg-gold-bright rounded-lg shadow-sm"
                                                         >
-                                                            Gửi Hàng
+                                                            Gửi hàng
                                                         </button>
                                                     )}
                                                </td>
@@ -802,8 +802,8 @@ export default function Profile() {
                       </div>
 
                       <div className="pt-4">
-                          <button onClick={handleLogout} className="flex items-center gap-2 text-seal hover:text-red-700 transition-colors text-xs font-bold uppercase tracking-widest justify-center w-full py-3 border border-borderline hover:bg-red-50 rounded-sm">
-                              <LogOut className="w-4 h-4"/> Rời khỏi Không gian nghệ thuật (Đăng xuất)
+                          <button onClick={handleLogout} className="flex items-center gap-2 text-seal hover:text-red-700 transition-colors text-xs font-semibold justify-center w-full py-3 border border-borderline hover:bg-red-50 rounded-xl shadow-sm">
+                              <LogOut className="w-4 h-4"/> Rời khỏi không gian nghệ thuật (đăng xuất)
                           </button>
                       </div>
                  </div>

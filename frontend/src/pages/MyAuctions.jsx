@@ -5,7 +5,7 @@ import client from '../api/client';
 const labels = {
   PENDING: 'Đang chờ duyệt',
   PROCESSING: 'Đang tự động xét duyệt',
-  AUTO_APPROVED: 'Đã duyệt (Tự động)',
+  AUTO_APPROVED: 'Đã duyệt (tự động)',
   PENDING_REVIEW: 'Đang chờ Admin duyệt',
   APPROVED: 'Đã duyệt',
   NEEDS_REVISION: 'Cần chỉnh sửa',
@@ -143,20 +143,20 @@ export default function MyAuctions() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div className="mb-8 border-b border-borderline pb-6">
-        <div className="text-[10px] font-bold uppercase tracking-[.2em] text-gold-dark">Khu vực người bán</div>
+        <div className="text-xs font-semibold text-gold-dark">Khu vực người bán</div>
         <h1 className="mt-2 font-serif text-3xl font-bold text-charcoal">Phiên đấu giá của tôi</h1>
         <p className="mt-2 text-sm text-muted">Theo dõi kết quả xét duyệt và chỉnh sửa nội dung, hình ảnh gửi lại.</p>
       </div>
 
       {error && (
-        <div className="mb-5 flex items-center gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 shadow-sm">
           <AlertCircle size={18} />
           {error}
         </div>
       )}
 
       {success && (
-        <div className="mb-5 flex items-center gap-2 rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800 shadow-sm">
           <CheckCircle2 size={18} />
           {success}
         </div>
@@ -164,14 +164,14 @@ export default function MyAuctions() {
 
       <div className="space-y-4">
         {items.map((item) => (
-          <article key={item.id} className="rounded-sm border border-borderline bg-white p-5 shadow-sm sm:p-6">
+          <article key={item.id} className="rounded-2xl border border-borderline bg-white p-5 shadow-luxury sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-start gap-4">
                 {item.images?.[0]?.url && (
                   <img
                     src={item.images[0].url}
                     alt={item.product_name}
-                    className="h-16 w-16 shrink-0 rounded-sm border border-borderline object-cover"
+                    className="h-16 w-16 shrink-0 rounded-xl border border-borderline object-cover shadow-sm"
                   />
                 )}
                 <div>
@@ -185,7 +185,7 @@ export default function MyAuctions() {
             </div>
 
             {(item.moderation_reason || item.moderation_recommendations?.length > 0) && (
-              <div className="mt-4 rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
                 <div className="font-semibold">Phản hồi kiểm duyệt</div>
                 {item.moderation_reason && <p className="mt-1">{item.moderation_reason}</p>}
                 {item.moderation_recommendations?.map((tip, i) => (
@@ -204,7 +204,7 @@ export default function MyAuctions() {
               {['NEEDS_REVISION', 'PENDING_REVIEW'].includes(item.moderation_status) && (
                 <button
                   onClick={() => beginEdit(item)}
-                  className="inline-flex items-center gap-2 border border-gold px-4 py-2 font-semibold text-mahogany hover:bg-[#FAF7F2]"
+                  className="inline-flex items-center gap-2 rounded-lg border border-gold px-4 py-2 font-semibold text-mahogany hover:bg-[#FAF7F2] transition-colors"
                 >
                   <RefreshCw size={15} />
                   Chỉnh sửa & gửi duyệt lại
@@ -213,7 +213,7 @@ export default function MyAuctions() {
             </div>
 
             {item.moderation_schedule_confirmation && (
-              <div className="mt-4 rounded border border-amber-300 bg-amber-50 p-4">
+              <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
                 <p className="text-sm font-semibold">Giờ bắt đầu cũ đã qua. Chọn lịch mới để xác nhận.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <input
@@ -221,18 +221,18 @@ export default function MyAuctions() {
                     onChange={(e) =>
                       setSchedule({ ...schedule, [item.id]: { ...schedule[item.id], start_time: e.target.value } })
                     }
-                    className="border px-2 py-2 text-xs"
+                    className="rounded-lg border border-borderline bg-white px-2.5 py-2 text-xs"
                   />
                   <input
                     type="datetime-local"
                     onChange={(e) =>
                       setSchedule({ ...schedule, [item.id]: { ...schedule[item.id], end_time: e.target.value } })
                     }
-                    className="border px-2 py-2 text-xs"
+                    className="rounded-lg border border-borderline bg-white px-2.5 py-2 text-xs"
                   />
                   <button
                     onClick={() => confirmSchedule(item)}
-                    className="bg-mahogany px-3 py-2 text-xs font-semibold text-white"
+                    className="rounded-lg bg-mahogany px-3.5 py-2 text-xs font-semibold text-white shadow-sm"
                   >
                     Xác nhận lịch mới
                   </button>
@@ -243,7 +243,7 @@ export default function MyAuctions() {
             {editing === item.id && (
               <form onSubmit={submit} className="mt-5 space-y-4 border-t border-borderline pt-5">
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <label className="mb-1 block text-xs font-medium text-muted">
                     Tên vật phẩm
                   </label>
                   <input
@@ -251,12 +251,12 @@ export default function MyAuctions() {
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     placeholder="Tên vật phẩm"
-                    className="w-full border border-borderline px-3 py-2 text-sm"
+                    className="input-luxury w-full text-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <label className="mb-1 block text-xs font-medium text-muted">
                     Mô tả chi tiết
                   </label>
                   <textarea
@@ -264,19 +264,19 @@ export default function MyAuctions() {
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                     placeholder="Mô tả"
                     rows={4}
-                    className="w-full border border-borderline px-3 py-2 text-sm"
+                    className="input-luxury w-full text-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <label className="mb-1 block text-xs font-medium text-muted">
                     Danh mục
                   </label>
                   <select
                     required
                     value={form.category_id}
                     onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                    className="w-full border border-borderline px-3 py-2 text-sm"
+                    className="input-luxury w-full text-sm"
                   >
                     <option value="">Chọn danh mục</option>
                     {categories.map((c) => (
@@ -290,7 +290,7 @@ export default function MyAuctions() {
                 {/* Hình ảnh hiện có + ảnh mới thêm */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                    <span className="text-xs font-medium text-muted">
                       Hình ảnh sản phẩm ({keptImages.length + newFiles.length}/10)
                     </span>
                     <span className="text-[11px] text-muted">
@@ -303,11 +303,11 @@ export default function MyAuctions() {
                       {keptImages.map((img, idx) => (
                         <div
                           key={img.id}
-                          className="group relative aspect-square overflow-hidden rounded-sm border border-borderline bg-stone-100"
+                          className="group relative aspect-square overflow-hidden rounded-xl border border-borderline bg-stone-100"
                         >
                           <img src={img.url} alt={`Ảnh ${idx + 1}`} className="h-full w-full object-cover" />
                           {idx === 0 && (
-                            <span className="absolute bottom-1 left-1 rounded bg-mahogany/85 px-1.5 py-0.5 text-[9px] font-semibold text-gold">
+                            <span className="absolute bottom-1 left-1 rounded-full bg-mahogany/85 px-2 py-0.5 text-[9px] font-semibold text-gold">
                               Ảnh bìa
                             </span>
                           )}
@@ -325,10 +325,10 @@ export default function MyAuctions() {
                       {newFiles.map((entry, idx) => (
                         <div
                           key={`new-${idx}`}
-                          className="group relative aspect-square overflow-hidden rounded-sm border border-gold/60 bg-stone-100"
+                          className="group relative aspect-square overflow-hidden rounded-xl border border-gold/60 bg-stone-100"
                         >
                           <img src={entry.preview} alt={`Ảnh mới ${idx + 1}`} className="h-full w-full object-cover" />
-                          <span className="absolute bottom-1 left-1 rounded bg-emerald-800/90 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                          <span className="absolute bottom-1 left-1 rounded-full bg-emerald-800/90 px-2 py-0.5 text-[9px] font-semibold text-white">
                             Mới
                           </span>
                           <button
@@ -344,7 +344,7 @@ export default function MyAuctions() {
                     </div>
                   )}
 
-                  <label className="flex cursor-pointer items-center justify-center gap-2 border border-dashed border-borderline p-3 text-sm text-charcoal hover:border-gold hover:bg-[#FAF7F2]">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-borderline p-3 text-sm text-charcoal hover:border-gold hover:bg-[#FAF7F2] transition-colors">
                     <Upload size={16} />
                     <span>Thêm ảnh mới (JPEG, PNG, WebP)</span>
                     <input
@@ -360,7 +360,7 @@ export default function MyAuctions() {
                 <div className="flex gap-2">
                   <button
                     disabled={busy}
-                    className="bg-mahogany px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    className="rounded-lg bg-mahogany px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
                   >
                     {busy ? 'Đang lưu & gửi duyệt…' : 'Lưu & gửi lại xét duyệt'}
                   </button>
@@ -370,7 +370,7 @@ export default function MyAuctions() {
                       clearNewFiles();
                       setEditing(null);
                     }}
-                    className="border border-borderline px-4 py-2 text-sm"
+                    className="rounded-lg border border-borderline px-4 py-2 text-sm hover:bg-parchment transition-colors"
                   >
                     Đóng
                   </button>
@@ -380,7 +380,7 @@ export default function MyAuctions() {
           </article>
         ))}
         {!items.length && (
-          <div className="rounded border border-borderline bg-white p-10 text-center text-sm text-muted">
+          <div className="rounded-2xl border border-borderline bg-white p-10 text-center text-sm text-muted shadow-luxury">
             Bạn chưa tạo phiên đấu giá nào.
           </div>
         )}

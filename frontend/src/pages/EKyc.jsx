@@ -64,13 +64,13 @@ export default function EKyc() {
                 <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6 border-2 border-emerald-300 shadow-md">
                     <CheckCircle2 className="w-10 h-10 text-emerald-600" />
                 </div>
-                <span className="seal-stamp mb-4">ĐÃ XÁC THỰC DANH TÍNH</span>
-                <h2 className="text-3xl font-serif text-charcoal mb-3 font-bold">Thẩm Định Thành Công!</h2>
+                <span className="seal-stamp mb-4">Đã xác thực danh tính</span>
+                <h2 className="text-3xl font-serif text-charcoal mb-3 font-bold">Thẩm định thành công!</h2>
                 <p className="text-muted text-sm mb-8 leading-relaxed">
                     Hồ sơ định danh của quý nhà sưu tầm đã được hệ thống ghi nhận và cấp quyền tham gia các phiên đấu giá cao cấp. Đang chuyển về hồ sơ cá nhân...
                 </p>
                 <button onClick={() => navigate('/profile')} className="btn-luxury-gold px-8 py-3 text-xs">
-                    Về Trang Hồ Sơ
+                    Về trang hồ sơ
                 </button>
             </div>
         );
@@ -82,8 +82,8 @@ export default function EKyc() {
                 <div className="w-14 h-14 rounded-full bg-mahogany flex items-center justify-center text-gold mx-auto mb-4 border border-gold/40 shadow-sm">
                     <ShieldCheck className="w-7 h-7 text-gold" />
                 </div>
-                <div className="text-[10px] uppercase tracking-[0.25em] text-gold-dark font-bold mb-1.5">Curator Identity Protocol</div>
-                <h1 className="text-3xl sm:text-4xl font-serif text-charcoal font-bold mb-3">Thẩm Định Danh Tính (eKYC)</h1>
+                <div className="text-xs text-gold-dark font-semibold mb-1.5">Giao thức định danh The Curator</div>
+                <h1 className="text-3xl sm:text-4xl font-serif text-charcoal font-bold mb-3">Thẩm định danh tính (eKYC)</h1>
                 <p className="text-muted text-xs sm:text-sm max-w-xl mx-auto leading-relaxed font-light">
                     Để kích hoạt hạn mức ra giá và tham gia các phiên đấu giá hiện vật giá trị cao, quý nhà sưu tầm vui lòng cung cấp thông tin định danh chính chủ.
                 </p>
@@ -93,8 +93,8 @@ export default function EKyc() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     {/* Mặt trước */}
                     <div className="space-y-3">
-                        <label className="block text-[10px] tracking-widest uppercase text-muted font-bold">Mặt trước CCCD / Hộ Chiếu *</label>
-                        <div className="relative group border-2 border-dashed border-borderline hover:border-gold rounded-sm overflow-hidden bg-white aspect-[1.6/1] flex flex-col items-center justify-center transition-all shadow-sm">
+                        <label className="block text-xs text-muted font-medium">Mặt trước CCCD / hộ chiếu *</label>
+                        <div className="relative group border-2 border-dashed border-borderline hover:border-gold rounded-2xl overflow-hidden bg-white aspect-[1.6/1] flex flex-col items-center justify-center transition-all shadow-luxury">
                             {previews.front ? (
                                 <img src={previews.front} alt="Front ID" className="w-full h-full object-cover" />
                             ) : (
@@ -103,7 +103,7 @@ export default function EKyc() {
                                         <Upload className="w-6 h-6" />
                                     </div>
                                     <p className="text-xs text-charcoal font-semibold mb-1">Tải ảnh mặt trước</p>
-                                    <p className="text-[10px] text-muted">Hỗ trợ PNG, JPG, JPEG (tối đa 10MB)</p>
+                                    <p className="text-[11px] text-muted">Hỗ trợ PNG, JPG, JPEG (tối đa 10MB)</p>
                                 </div>
                             )}
                             <input 
@@ -117,8 +117,8 @@ export default function EKyc() {
 
                     {/* Mặt sau */}
                     <div className="space-y-3">
-                        <label className="block text-[10px] tracking-widest uppercase text-muted font-bold">Mặt sau CCCD / Hộ Chiếu *</label>
-                        <div className="relative group border-2 border-dashed border-borderline hover:border-gold rounded-sm overflow-hidden bg-white aspect-[1.6/1] flex flex-col items-center justify-center transition-all shadow-sm">
+                        <label className="block text-xs text-muted font-medium">Mặt sau CCCD / hộ chiếu *</label>
+                        <div className="relative group border-2 border-dashed border-borderline hover:border-gold rounded-2xl overflow-hidden bg-white aspect-[1.6/1] flex flex-col items-center justify-center transition-all shadow-luxury">
                             {previews.back ? (
                                 <img src={previews.back} alt="Back ID" className="w-full h-full object-cover" />
                             ) : (
@@ -127,7 +127,7 @@ export default function EKyc() {
                                         <Upload className="w-6 h-6" />
                                     </div>
                                     <p className="text-xs text-charcoal font-semibold mb-1">Tải ảnh mặt sau</p>
-                                    <p className="text-[10px] text-muted">Hỗ trợ PNG, JPG, JPEG (tối đa 10MB)</p>
+                                    <p className="text-[11px] text-muted">Hỗ trợ PNG, JPG, JPEG (tối đa 10MB)</p>
                                 </div>
                             )}
                             <input 
@@ -141,9 +141,9 @@ export default function EKyc() {
                 </div>
 
                 {/* Ô nhập số CCCD dự phòng */}
-                <div className="bg-white border border-borderline p-6 rounded-sm shadow-luxury space-y-3">
-                    <label className="block text-[10px] tracking-widest uppercase text-gold-dark font-bold">
-                        Số CCCD (12 chữ số) - Tuỳ chọn / Dự phòng:
+                <div className="bg-white border border-borderline p-6 rounded-2xl shadow-luxury space-y-3">
+                    <label className="block text-xs text-gold-dark font-semibold">
+                        Số CCCD (12 chữ số) - tùy chọn / dự phòng:
                     </label>
                     <p className="text-xs text-muted leading-relaxed">
                         Hệ thống ưu tiên sử dụng AI FPT Vision để trích xuất tự động từ ảnh chụp. Trong trường hợp dịch vụ AI quá tải, số bạn nhập tại đây sẽ được dùng để xử lý.
@@ -159,7 +159,7 @@ export default function EKyc() {
                 </div>
 
                 {error && (
-                    <div className="bg-red-50 border border-red-200 p-4 rounded-sm flex items-start gap-3">
+                    <div className="bg-red-50 border border-red-200 p-4 rounded-xl flex items-start gap-3">
                         <AlertCircle className="w-5 h-5 text-seal shrink-0 mt-0.5" />
                         <p className="text-xs text-seal leading-relaxed">{error}</p>
                     </div>
@@ -171,19 +171,19 @@ export default function EKyc() {
                         disabled={loading}
                         className={`btn-luxury-gold px-12 py-3.5 text-xs font-bold w-full sm:w-auto shadow-md ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
-                        {loading ? 'Đang Xử Lý Phân Tích...' : 'Bắt Đầu Thẩm Định Danh Tính'}
+                        {loading ? 'Đang xử lý phân tích...' : 'Bắt đầu thẩm định danh tính'}
                     </button>
                     <button 
                         type="button" 
                         onClick={() => navigate('/profile')}
-                        className="border border-borderline text-charcoal hover:bg-white px-8 py-3 text-xs uppercase tracking-widest font-bold rounded-sm transition-colors w-full sm:w-auto"
+                        className="border border-borderline text-charcoal hover:bg-white px-8 py-3 text-xs font-semibold rounded-lg transition-colors w-full sm:w-auto shadow-sm"
                     >
                         Để sau, tôi sẽ quay lại
                     </button>
                 </div>
             </form>
 
-            <div className="mt-16 bg-white border border-borderline p-8 rounded-sm shadow-luxury">
+            <div className="mt-16 bg-white border border-borderline p-8 rounded-2xl shadow-luxury">
                 <h3 className="font-serif text-lg text-charcoal mb-4 font-bold">Tại sao cần xác thực danh tính?</h3>
                 <ul className="space-y-3 text-xs text-muted list-disc pl-5 leading-relaxed font-light">
                     <li>Đảm bảo tính minh bạch và uy tín cho toàn bộ cộng đồng sưu tầm di sản hoàng gia.</li>
