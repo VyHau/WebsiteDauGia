@@ -35,7 +35,7 @@ const AuctionCard = ({ auc }) => {
     }, [auc.start_time, auc.end_time, auc.status]);
 
     return (
-        <Link to={`/auctions/${auc.id}`} className="group flex flex-col bg-white border border-borderline hover:border-gold/60 rounded-sm shadow-luxury hover:shadow-luxury-lg transition-all duration-300 h-full overflow-hidden">
+        <Link to={`/auctions/${auc.id}`} className="group flex flex-col bg-white border border-borderline hover:border-gold/60 rounded-2xl shadow-luxury hover:shadow-luxury-lg hover:-translate-y-0.5 transition-all duration-300 h-full overflow-hidden">
             {/* Museum Exhibition Frame */}
             <div className="aspect-[4/3] bg-[#EFEAE2] overflow-hidden relative flex items-center justify-center p-3">
                 {auc.cover_image ? (
@@ -53,17 +53,17 @@ const AuctionCard = ({ auc }) => {
                 {/* Status Badge */}
                 <div className="absolute top-3 left-3 z-10">
                     {auc.status === 'ACTIVE' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-sm rounded-sm">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold bg-emerald-50/95 backdrop-blur-sm text-emerald-800 border border-emerald-200/80 shadow-sm rounded-full">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                             Đang đấu giá
                         </span>
                     ) : auc.status === 'PENDING' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm rounded-sm">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold bg-amber-50/95 backdrop-blur-sm text-amber-800 border border-amber-200/80 shadow-sm rounded-full">
                             <Clock className="w-3 h-3 text-amber-600" />
                             Sắp bắt đầu
                         </span>
                     ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200 shadow-sm rounded-sm">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold bg-stone-100/95 backdrop-blur-sm text-stone-600 border border-stone-200 shadow-sm rounded-full">
                             Đã kết thúc
                         </span>
                     )}
@@ -104,7 +104,7 @@ const AuctionCard = ({ auc }) => {
                             </p>
                         </div>
                         {auc.step_price && (
-                            <span className="text-[10px] font-mono text-muted bg-parchment px-2 py-1 border border-borderline rounded-sm">
+                            <span className="text-[10px] font-mono text-muted bg-parchment px-2.5 py-1 border border-borderline rounded-full">
                                 +{auc.step_price.toLocaleString('vi-VN')}đ / bước
                             </span>
                         )}
@@ -112,7 +112,7 @@ const AuctionCard = ({ auc }) => {
 
                     <button 
                         type="button"
-                        className="w-full py-2.5 px-4 text-center rounded-sm text-xs font-semibold tracking-wider transition-all duration-300 flex items-center justify-center gap-1.5 bg-mahogany text-white group-hover:bg-gold group-hover:text-mahogany-deep shadow-sm"
+                        className="w-full py-2.5 px-4 text-center rounded-lg text-xs font-semibold tracking-wide transition-all duration-300 flex items-center justify-center gap-1.5 bg-mahogany text-white group-hover:bg-gold group-hover:text-mahogany-deep shadow-sm"
                     >
                         <span>{auc.status === 'ACTIVE' ? 'Vào ra giá ngay' : 'Xem chi tiết'}</span>
                         <span className="text-sm font-sans transition-transform group-hover:translate-x-1">→</span>
