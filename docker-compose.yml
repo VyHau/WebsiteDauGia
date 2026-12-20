@@ -111,6 +111,27 @@ services:
     networks:
       - auction-network
 
+  stripe-cli:
+    image: stripe/stripe-cli:v1.57.0
+    profiles: ["stripe"]
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_DEVICE_NAME: curator-local
+    command:
+      - listen
+      - --events
+      - checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed
+      - --forward-to
+      - http://backend:8000/payments/stripe/webhook
+    # The CLI prints its signing secret at startup. Use backend logs to check deliveries.
+    logging:
+      driver: none
+    networks:
+      - auction-network
+
   frontend:
     build:
       context: ./frontend

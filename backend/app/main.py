@@ -18,7 +18,6 @@ async def lifespan(app: FastAPI):
     init_db()
     from app.core.database import get_mongo_db
     get_mongo_db().wallet_transactions.create_index("stripe_session_id", unique=True, sparse=True)
-    get_mongo_db().stripe_webhook_events.create_index("_id", unique=True)
     start_scheduler()
     yield
     # Lifecycle Tắt máy

@@ -2,6 +2,8 @@ import asyncio
 
 from fastapi import WebSocket
 
+CATALOG_ROOM = "auctions:catalog"
+
 
 class ConnectionManager:
     def __init__(self):
@@ -37,6 +39,10 @@ class ConnectionManager:
             except RuntimeError:
                 # The server may shut down between the check and scheduling.
                 return
+
+    def catalog_changed(self):
+        # Public subscribers refetch through the normal category and moderation filters.
+        self.publish(CATALOG_ROOM, {"type": "catalog_changed"})
 
 
 manager = ConnectionManager()

@@ -71,7 +71,7 @@ Không đưa `.env`, khóa dịch vụ hoặc ảnh người dùng lên Git. Đ�
 1. Đăng ký tại `/login`, quản lý hồ sơ và ví tại `/profile`. Người đăng bán và người đặt giá cần tài khoản đã xác minh.
 2. Người bán tạo phiên tại `/auctions/create`, theo dõi kiểm duyệt và chỉnh sửa tại `/my-auctions`. Nếu thời gian dự kiến đã qua, kiểm tra yêu cầu xác nhận lịch mới.
 3. Người mua chọn phiên tại `/auctions`. Lượt đặt giá đầu tiên giữ tiền cọc. Trang chi tiết nhận giá mới qua WebSocket `/auctions/ws/{auction_id}`.
-4. APScheduler quét mỗi phút để mở phiên, đóng phiên và tìm biên bản quá hạn. Biên bản ghi thời hạn thanh toán 24 giờ. Khi thanh toán, hệ thống tính cả cọc vào giá trị đơn và chuyển tiền vào ví ký quỹ.
+4. APScheduler kiểm tra giờ mở và đóng phiên mỗi giây, kiểm tra biên bản quá hạn mỗi phút. Trang chủ và sàn đấu giá nhận cập nhật qua WebSocket `/auctions/ws` rồi tải lại danh sách theo bộ lọc hiện tại. Biên bản ghi thời hạn thanh toán 24 giờ. Khi thanh toán, hệ thống tính cả cọc vào giá trị đơn và chuyển tiền vào ví ký quỹ.
 5. Khi đơn đang giao, người mua chọn **Đã nhận hàng** hoặc **Khiếu nại** trong hồ sơ. Xác nhận nhận hàng sẽ giải ngân cho người bán sau khi trừ phí sàn.
 
 | Quyết định khi có khiếu nại | Tiền ký quỹ | Trạng thái đơn |

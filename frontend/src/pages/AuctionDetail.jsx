@@ -77,7 +77,7 @@ export default function AuctionDetail() {
         ws.current.onmessage = (event) => {
             try {
                 const data = JSON.parse(event.data);
-                if (data.type === 'auction_ended') {
+                if (data.type === 'auction_started' || data.type === 'auction_ended') {
                     loadData();
                     return;
                 }

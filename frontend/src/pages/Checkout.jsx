@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import client from '../api/client';
 import {
     Wallet as WalletIcon, Lock, MapPin, CheckCircle,
-    AlertTriangle, Loader, Edit3, User, Phone
+    AlertTriangle, Loader, Edit3, User, Phone, ShieldCheck
 } from 'lucide-react';
 
 export default function Checkout() {

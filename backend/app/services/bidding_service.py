@@ -82,4 +82,6 @@ class BiddingService:
             "new_end_time": auction.end_time.isoformat() if extended else None
         }
         await manager.broadcast_bid(auction_id, bid_packet)
+        if extended:
+            manager.catalog_changed()
         return bid_packet

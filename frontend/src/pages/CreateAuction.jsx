@@ -1,31 +1,47 @@
 import { useState, useEffect } from 'react';
 import { Camera, Video, Plus, Info } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import AuctionNotice from '../components/AuctionNotice';
 import client from '../api/client';
 
 function localDateTime(date) {
     return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+function ImagePreview({ file }) {
+    const [url, setUrl] = useState(null);
+    useEffect(() => {
+        const preview = URL.createObjectURL(file);
+        setUrl(preview);
+        return () => URL.revokeObjectURL(preview);
+    }, [file]);
+    return <img src={url} alt={file.name} className="w-full h-full object-cover" />;
+}
+
 export default function CreateAuction() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const { auctionDraft, setAuctionDraft, verificationStatus } = useOutletContext();
+    const [draft] = useState(() => auctionDraft?.key === location.key ? auctionDraft : null);
+    const [notice, setNotice] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
     const [searchParams] = useSearchParams();
     const relistId = searchParams.get('relist_id');
     const [categories, setCategories] = useState([]);
-    const [formData, setFormData] = useState({
+    const [formData, setFormData] = useState(() => draft?.formData ?? {
         name: '', description: '', origin: '', category_id: '',
         condition: 'NEW', start_price: 5000, step_price: 200, deposit_amount: 500,
         start_time: localDateTime(new Date()),
         end_time: localDateTime(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
     });
-    const [mainImage, setMainImage] = useState(null);
-    const [additionalImages, setAdditionalImages] = useState([]);
-    const [oldImages, setOldImages] = useState([]); // Chứa các URL ảnh từ phiên cũ
+    const [mainImage, setMainImage] = useState(draft?.mainImage ?? null);
+    const [additionalImages, setAdditionalImages] = useState(draft?.additionalImages ?? []);
+    const [oldImages, setOldImages] = useState(draft?.oldImages ?? []);
 
     useEffect(() => {
         client.get('/auctions/categories').then(res => setCategories(res.data)).catch(console.error);
 
-        if (relistId) {
+        if (relistId && relistId !== draft?.relistId) {
             client.get(`/auctions/${relistId}`).then(res => {
                 const auc = res.data;
                 setFormData(prev => ({
@@ -44,7 +60,17 @@ export default function CreateAuction() {
                 }
             }).catch(console.error);
         }
-    }, [relistId]);
+    }, [relistId, draft]);
+
+    const startVerification = () => {
+        setAuctionDraft({ key: location.key, relistId, formData, mainImage, additionalImages, oldImages });
+        navigate('/ekyc');
+    };
+
+    const closeNotice = () => {
+        if (notice.kind === 'success') navigate('/my-auctions', { replace: true });
+        else setNotice(null);
+    };
 
     const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
@@ -65,23 +91,30 @@ export default function CreateAuction() {
     };
 
     const handleSubmit = async () => {
+        if (submitting) return;
+        if (verificationStatus && verificationStatus !== 'VERIFIED') {
+            setNotice({ kind: 'verification' });
+            return;
+        }
+
         // Kiểm tra xem có ảnh không (chấp nhận ảnh cũ nếu đang relist)
         const hasMainImage = mainImage || oldImages.some(i => i.is_cover);
         if (!hasMainImage) {
-            alert("Vui lòng tải lên ảnh chính cho vật phẩm");
+            setNotice({ kind: 'error', message: 'Vui lòng tải lên ảnh bìa cho vật phẩm.' });
             return;
         }
 
         if (!formData.name?.trim()) {
-            alert("Vui lòng nhập tên vật phẩm di sản");
+            setNotice({ kind: 'error', message: 'Vui lòng nhập tên vật phẩm.' });
             return;
         }
 
         if (!formData.category_id) {
-            alert("Vui lòng chọn danh mục sản phẩm");
+            setNotice({ kind: 'error', message: 'Vui lòng chọn danh mục sản phẩm.' });
             return;
         }
 
+        setSubmitting(true);
         try {
             const data = new FormData();
             Object.keys(formData).forEach(key => {
@@ -100,29 +133,32 @@ export default function CreateAuction() {
             }
             additionalImages.forEach(img => data.append("files", img));
 
-            const res = await client.post('/auctions/create-auction', data, {
+            await client.post('/auctions/create-auction', data, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
-            alert("Phiên đấu giá đã được gửi thành công và đang chờ kiểm duyệt.");
-            navigate('/my-auctions');
+            setNotice({ kind: 'success' });
         } catch (error) {
-            console.error("Lỗi tạo phiên:", error);
-            let msg = "Lỗi tạo phiên";
+            let msg = 'Không thể gửi phiên đấu giá. Vui lòng thử lại.';
             const detail = error.response?.data?.detail;
 
+            if (error.response?.status === 403 && typeof detail === 'string' && /CCCD/i.test(detail)) {
+                setNotice({ kind: 'verification' });
+                return;
+            }
             if (typeof detail === 'string') {
                 msg = detail;
             } else if (Array.isArray(detail)) {
-                msg = detail.map(err => `${err.loc.join('.')}: ${err.msg}`).join('\n');
-            } else if (detail && typeof detail === 'object') {
-                msg = JSON.stringify(detail);
+                msg = detail.map(err => err.msg).filter(Boolean).join('\n') || msg;
             }
-            alert(msg);
+            setNotice({ kind: 'error', message: msg });
+        } finally {
+            setSubmitting(false);
         }
     };
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 animate-fade-in">
+            {notice && <AuctionNotice notice={notice} onClose={closeNotice} onVerify={startVerification} />}
             <div className="mb-12 border-b border-borderline pb-8">
                 <div className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] text-gold-dark font-bold mb-2">
                     Ký Gửi & Thẩm Định
@@ -147,7 +183,7 @@ export default function CreateAuction() {
                                 <label className="block text-[10px] tracking-widest uppercase text-muted mb-3 font-bold">Ảnh bìa niêm yết *</label>
                                 <div className="aspect-square bg-[#FAF7F2] border-2 border-dashed border-borderline hover:border-gold flex flex-col items-center justify-center text-muted relative transition-colors cursor-pointer overflow-hidden rounded-sm group">
                                     {mainImage ? (
-                                        <img src={URL.createObjectURL(mainImage)} className="w-full h-full object-cover" />
+                                        <ImagePreview file={mainImage} />
                                     ) : oldImages.find(i => i.is_cover) ? (
                                         <img src={oldImages.find(i => i.is_cover).url} className="w-full h-full object-cover" />
                                     ) : (
@@ -156,7 +192,7 @@ export default function CreateAuction() {
                                             <span className="text-[10px] tracking-widest uppercase font-bold text-charcoal">Tải lên ảnh chính</span>
                                         </>
                                     )}
-                                    <input type="file" accept="image/*" onChange={handleMainImage} className="absolute inset-0 opacity-0 cursor-pointer" />
+                                    <input type="file" aria-label="Ảnh bìa niêm yết" accept="image/*" onChange={handleMainImage} className="absolute inset-0 opacity-0 cursor-pointer" />
                                 </div>
                             </div>
 
@@ -177,7 +213,7 @@ export default function CreateAuction() {
                                     {/* Ảnh mới */}
                                     {additionalImages.map((img, idx) => (
                                         <div key={`new-${idx}`} className="aspect-square bg-white border border-borderline rounded-sm relative group overflow-hidden">
-                                            <img src={URL.createObjectURL(img)} className="w-full h-full object-cover" />
+                                            <ImagePreview file={img} />
                                             <button
                                                 onClick={() => removeAdditionalImage(idx)}
                                                 className="absolute top-1 right-1 bg-seal text-white rounded-full p-1 shadow-md hover:bg-red-700"
@@ -283,8 +319,8 @@ export default function CreateAuction() {
                             </ul>
 
                             <div className="mt-10 space-y-3">
-                                <button onClick={handleSubmit} className="btn-luxury-gold w-full py-3.5 text-xs font-bold">
-                                    Đăng Ký Đấu Giá
+                                <button disabled={submitting} onClick={handleSubmit} className="btn-luxury-gold w-full py-3.5 text-xs font-bold disabled:opacity-60">
+                                    {submitting ? 'Đang gửi…' : 'Đăng Ký Đấu Giá'}
                                 </button>
                                 <button type="button" onClick={() => navigate('/profile')} className="w-full border border-white/20 py-3 text-xs tracking-widest uppercase text-parchment hover:bg-white/10 transition-colors rounded-sm font-semibold">
                                     Quay Về Hồ Sơ

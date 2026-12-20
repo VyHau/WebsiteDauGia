@@ -4,20 +4,21 @@ import { Clock } from 'lucide-react';
 
 const AuctionCard = ({ auc }) => {
     const [timeLeft, setTimeLeft] = useState('');
+    const [failedCover, setFailedCover] = useState(null);
 
     useEffect(() => {
         const calculateTimeLeft = () => {
             const targetDate = auc.status === 'PENDING' ? new Date(auc.start_time) : new Date(auc.end_time);
-            const difference = targetDate - new Date();
+            const difference = Math.ceil((targetDate - Date.now()) / 1000);
 
             if (difference <= 0) {
-                return '00:00:00';
+                return auc.status === 'PENDING' ? 'Đang mở phiên…' : 'Đang chốt phiên…';
             }
 
-            const days = Math.floor(difference / (1000 * 60 * 60 * 24));
-            const hours = Math.floor((difference / (1000 * 60 * 60)) % 24);
-            const minutes = Math.floor((difference / 1000 / 60) % 60);
-            const seconds = Math.floor((difference / 1000) % 60);
+            const days = Math.floor(difference / 86400);
+            const hours = Math.floor(difference / 3600) % 24;
+            const minutes = Math.floor(difference / 60) % 60;
+            const seconds = difference % 60;
 
             let res = '';
             if (days > 0) res += `${days}d `;
@@ -35,12 +36,13 @@ const AuctionCard = ({ auc }) => {
     }, [auc.start_time, auc.end_time, auc.status]);
 
     return (
-        <Link to={`/auctions/${auc.id}`} className="group flex flex-col bg-white border border-borderline hover:border-gold/60 rounded-sm shadow-luxury hover:shadow-luxury-lg transition-all duration-300 h-full overflow-hidden">
+        <Link to={`/auctions/${auc.id}`} className="group flex flex-col bg-white border border-borderline hover:border-gold/60 rounded-2xl shadow-luxury hover:shadow-luxury-lg transition-all duration-300 h-full overflow-hidden">
             {/* Museum Exhibition Frame */}
             <div className="aspect-[4/3] bg-[#EFEAE2] overflow-hidden relative flex items-center justify-center p-3">
-                {auc.cover_image ? (
+                {auc.cover_image && auc.cover_image !== failedCover ? (
                     <img 
-                        src={auc.cover_image} 
+                        src={auc.cover_image}
+                        onError={() => setFailedCover(auc.cover_image)}
                         className="object-contain w-full h-full mix-blend-multiply group-hover:scale-105 transition-transform duration-700" 
                         alt={auc.product_name}
                     />
@@ -53,17 +55,17 @@ const AuctionCard = ({ auc }) => {
                 {/* Status Badge */}
                 <div className="absolute top-3 left-3 z-10">
                     {auc.status === 'ACTIVE' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-sm rounded-sm">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-sm rounded-full">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                             Đang đấu giá
                         </span>
                     ) : auc.status === 'PENDING' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm rounded-sm">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-sm rounded-full">
                             <Clock className="w-3 h-3 text-amber-600" />
                             Sắp bắt đầu
                         </span>
                     ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200 shadow-sm rounded-sm">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-stone-100 text-stone-600 border border-stone-200 shadow-sm rounded-full">
                             Đã kết thúc
                         </span>
                     )}
@@ -104,19 +106,18 @@ const AuctionCard = ({ auc }) => {
                             </p>
                         </div>
                         {auc.step_price && (
-                            <span className="text-[10px] font-mono text-muted bg-parchment px-2 py-1 border border-borderline rounded-sm">
+                            <span className="text-[10px] font-mono text-muted bg-parchment px-2 py-1 border border-borderline rounded-md">
                                 +{auc.step_price.toLocaleString('vi-VN')}đ / bước
                             </span>
                         )}
                     </div>
 
-                    <button 
-                        type="button"
-                        className="w-full py-2.5 px-4 text-center rounded-sm text-xs font-semibold tracking-wider transition-all duration-300 flex items-center justify-center gap-1.5 bg-mahogany text-white group-hover:bg-gold group-hover:text-mahogany-deep shadow-sm"
+                    <span
+                        className="w-full py-2.5 px-4 text-center rounded-lg text-xs font-semibold tracking-wider transition-all duration-300 flex items-center justify-center gap-1.5 bg-mahogany text-white group-hover:bg-gold group-hover:text-mahogany-deep shadow-sm"
                     >
                         <span>{auc.status === 'ACTIVE' ? 'Vào ra giá ngay' : 'Xem chi tiết'}</span>
                         <span className="text-sm font-sans transition-transform group-hover:translate-x-1">→</span>
-                    </button>
+                    </span>
                 </div>
             </div>
         </Link>

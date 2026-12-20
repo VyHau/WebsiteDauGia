@@ -164,6 +164,7 @@ class AuctionLifecycleTests(unittest.TestCase):
         process_pending_auctions()
         process_pending_auctions()
         self.assertTrue(self.db.auctions.find_one()["moderation_schedule_confirmation"])
+        self.assertEqual(self.request("GET", "/auctions?status=PENDING"), [])
         self.assertEqual(self.db.notifications.count_documents({}), 1)
         data = {"start_time": (datetime.now() + timedelta(hours=1)).isoformat(),
                 "end_time": (datetime.now() + timedelta(hours=2)).isoformat()}
@@ -172,6 +173,32 @@ class AuctionLifecycleTests(unittest.TestCase):
                                                    "moderated_at": datetime.now(timezone.utc) - timedelta(minutes=2)}})
         process_pending_auctions()
         self.assertEqual(self.db.auctions.find_one()["status"], "ACTIVE")
+
+    def test_catalog_tracks_opening_and_closing_with_category_filter(self):
+        self.db.auctions.update_one({}, {"$set": {"status": "PENDING", "moderation_status": "APPROVED"}})
+
+        def visible(status):
+            rows = self.request("GET", f"/auctions?status={status}&category_id=cat")
+            for row in rows:
+                for key in ("start_time", "end_time"):
+                    self.assertIsNotNone(datetime.fromisoformat(row[key]).tzinfo)
+            return [row["id"] for row in rows]
+
+        self.assertEqual(visible("PENDING"), ["sale"])
+        self.assertEqual(visible("ACTIVE"), [])
+        with self.api.websocket_connect("/auctions/ws") as catalog, \
+             self.api.websocket_connect("/auctions/ws/sale") as detail:
+            process_pending_auctions()
+            self.assertEqual(catalog.receive_json(), {"type": "catalog_changed"})
+            self.assertEqual(detail.receive_json(), {"type": "auction_started"})
+            self.assertEqual(visible("PENDING"), [])
+            self.assertEqual(visible("ACTIVE"), ["sale"])
+            self.assertEqual(self.request("GET", "/auctions?status=ACTIVE&category_id=other"), [])
+            self.close_sale()
+            self.assertEqual(catalog.receive_json(), {"type": "catalog_changed"})
+            self.assertEqual(detail.receive_json()["type"], "auction_ended")
+            self.assertEqual(visible("ACTIVE"), [])
+            self.assertEqual(visible("CLOSED"), ["sale"])
 
     def test_relist_uses_owners_image_for_moderation(self):
         self.close_sale()

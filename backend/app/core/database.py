@@ -284,6 +284,7 @@ def init_db():
         mongo_db["products"].create_index([("category_id", ASCENDING), ("status", ASCENDING)])
         mongo_db["images"].create_index([("product_id", ASCENDING), ("is_cover", DESCENDING)])
         mongo_db["auctions"].create_index([("status", ASCENDING), ("start_time", ASCENDING), ("end_time", ASCENDING)])
+        mongo_db["auctions"].create_index([("status", ASCENDING), ("end_time", ASCENDING)])
         mongo_db["auctions"].create_index([("moderation_status", ASCENDING), ("created_at", DESCENDING)])
         mongo_db["auction_moderations"].create_index([("auction_id", ASCENDING), ("created_at", DESCENDING)])
         mongo_db["auction_moderations"].create_index([("moderation_id", ASCENDING), ("created_at", DESCENDING)])

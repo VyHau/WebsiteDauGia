@@ -32,8 +32,10 @@ function App() {
         <Route path="/" element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="login" element={<Login />} />
+          <Route path="register" element={<Login key="register" register />} />
           <Route path="forgot-password" element={<ForgotPassword />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="payment/stripe/success" element={<Profile />} />
           <Route path="my-auctions" element={<MyAuctions />} />
           <Route path="ekyc" element={<EKyc />} />
           <Route path="auctions" element={<AuctionList />} />

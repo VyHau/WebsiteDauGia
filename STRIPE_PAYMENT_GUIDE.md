@@ -5,17 +5,21 @@ Stripe card deposits use the existing user wallet and `wallet_transactions` ledg
 ## Configure and run
 
 1. In the Stripe Dashboard, create or select a sandbox and copy its test secret key (`sk_test_...`). Set `STRIPE_ENABLED=true`, `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` in the root `.env`; never put the secret in Vite variables.
-2. Install and authenticate [Stripe CLI](https://docs.stripe.com/stripe-cli), then start forwarding webhooks:
+2. For Docker Compose, set `COMPOSE_PROFILES=stripe` in the root `.env`. Get the signing secret for the current sandbox using the bundled [Stripe CLI](https://docs.stripe.com/cli/listen). Keep the output private.
 
    ```sh
-   stripe listen --forward-to localhost:8000/payments/stripe/webhook
+   docker compose run --rm --no-deps stripe-cli listen --print-secret
    ```
 
-3. Copy the CLI `whsec_...` signing secret to `STRIPE_WEBHOOK_SECRET` in `.env`, then restart backend:
+3. Copy the CLI `whsec_...` signing secret to `STRIPE_WEBHOOK_SECRET` in `.env`, then start the project.
 
    ```sh
    docker compose up -d --build
    ```
+
+   The `stripe-cli` service forwards Checkout events to `http://backend:8000/payments/stripe/webhook` on the Docker network. Check `docker compose ps stripe-cli` and `docker compose logs --tail 50 backend` for delivery status. The CLI's own logs are disabled because its startup output includes the signing secret.
+
+   If running outside Docker, use `stripe listen --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed --forward-to http://localhost:8000/payments/stripe/webhook` with the same sandbox. Use the secret from that listener.
 
 4. Open `/profile`, select an amount from 20,000 to 10,000,000 VND, and use card `4242 4242 4242 4242`, any future expiry, and any CVC.
 

@@ -16,7 +16,7 @@ from decimal import Decimal
 from pydantic import BaseModel
 from fastapi import WebSocket, WebSocketDisconnect
 from app.services.bidding_service import BiddingService
-from app.core.websocket import manager
+from app.core.websocket import CATALOG_ROOM, manager
 
 from app.models.enums import ProductStatus
 from app.models.user import ReputationHistory
@@ -188,6 +188,7 @@ def confirm_new_schedule(
     )
     if not updated.matched_count:
         raise HTTPException(409, "Phiên đã thay đổi. Vui lòng tải lại.")
+    manager.catalog_changed()
     return {"auction_id": auction_id, "start_time": str(start_time), "end_time": str(end_time), "status": "PENDING"}
 
 @router.get("/categories")
@@ -202,10 +203,13 @@ def get_auctions(
     category_id: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    query = db.query(Auction).filter({"$or": [
-        {"moderation_status": {"$in": ["AUTO_APPROVED", "APPROVED"]}},
-        {"moderation_status": {"$exists": False}},
-    ]})
+    query = db.query(Auction).filter({
+        "moderation_schedule_confirmation": {"$ne": True},
+        "$or": [
+            {"moderation_status": {"$in": ["AUTO_APPROVED", "APPROVED"]}},
+            {"moderation_status": {"$exists": False}},
+        ],
+    })
     if status:
         # Chuyển đổi String thành kiểu Enum
         from app.models.enums import AuctionStatus
@@ -246,8 +250,8 @@ def get_auctions(
             "id": str(auc.id),
             "product_name": auc.product.name,
             "cover_image": cover_image,
-            "start_time": str(auc.start_time),
-            "end_time": str(auc.end_time),
+            "start_time": auc.start_time.astimezone().isoformat(),
+            "end_time": auc.end_time.astimezone().isoformat(),
             "current_price": float(auc.current_price) if auc.current_price else 0.0,
             "status": auc.status.value if auc.status else ""
         })
@@ -278,8 +282,8 @@ def get_auction_detail(auction_id: str, db: Session = Depends(get_db)):
         "current_price": float(auction.current_price),
         "step_price": float(auction.step_price),
         "deposit_amount": float(auction.deposit_amount),
-        "start_time": str(auction.start_time),
-        "end_time": str(auction.end_time),
+        "start_time": auction.start_time.astimezone().isoformat(),
+        "end_time": auction.end_time.astimezone().isoformat(),
         "status": auction.status.value,
         "seller": {
             "id": str(seller.id),
@@ -504,6 +508,18 @@ async def place_bid(
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Lỗi hệ thống: {str(e)}")
 
+@router.websocket("/ws")
+async def catalog_websocket(websocket: WebSocket):
+    await manager.connect(websocket, CATALOG_ROOM)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        manager.disconnect(websocket, CATALOG_ROOM)
+
+
 @router.websocket("/ws/{auction_id}")
 async def auction_websocket(websocket: WebSocket, auction_id: str):
     auction = get_mongo_db().auctions.find_one({"_id": auction_id}, {"moderation_status": 1})
@@ -546,4 +562,5 @@ async def cancel_auction(
         ))
         auction.status = AuctionStatus.CANCELLED
         db.commit()
+    manager.catalog_changed()
     return {"message": "Hủy phiên đấu giá thành công!", "penalty_applied": penalty}

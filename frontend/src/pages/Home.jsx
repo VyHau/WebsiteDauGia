@@ -1,42 +1,10 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import client from '../api/client';
+import { Link } from 'react-router-dom';
+import useAuctionCatalog from '../hooks/useAuctionCatalog';
 import AuctionCard from '../components/AuctionCard';
 import { ShieldCheck, Award, Sparkles, CheckCircle2, ArrowRight, Clock, FileCheck, Search, Filter } from 'lucide-react';
 
 export default function Home() {
-    const [auctions, setAuctions] = useState([]);
-    const [categories, setCategories] = useState([]);
-    const [searchParams, setSearchParams] = useSearchParams();
-    
-    // Lấy query từ URL
-    const currentStatus = searchParams.get('status') || '';
-    const currentCategory = searchParams.get('category_id') || '';
-
-    useEffect(() => {
-        // Load danh mục
-        client.get('/auctions/categories').then(res => setCategories(res.data)).catch(console.error);
-    }, []);
-
-    useEffect(() => {
-        // Build Url
-        const params = new URLSearchParams();
-        if (currentStatus) params.append('status', currentStatus);
-        if (currentCategory) params.append('category_id', currentCategory);
-        
-        const qs = params.toString();
-        client.get(`/auctions${qs ? '?' + qs : ''}`).then(res => setAuctions(res.data)).catch(err => console.error(err));
-    }, [currentStatus, currentCategory]);
-
-    const updateFilter = (key, value) => {
-        const newParams = new URLSearchParams(searchParams);
-        if (value) {
-            newParams.set(key, value);
-        } else {
-            newParams.delete(key);
-        }
-        setSearchParams(newParams);
-    };
+    const { auctions, categories, currentStatus, currentCategory, updateFilter, resetFilters } = useAuctionCatalog();
 
     return (
         <div className="animate-fade-in">
@@ -65,14 +33,14 @@ export default function Home() {
                         <div className="flex flex-wrap items-center gap-4 mb-10">
                             <a 
                                 href="#auction-floor" 
-                                className="bg-gradient-to-r from-gold via-gold-bright to-gold text-mahogany-deep px-7 py-3 rounded-sm text-xs font-bold hover:brightness-105 transition-all shadow-lg shadow-gold/20 flex items-center gap-2"
+                                className="bg-gradient-to-r from-gold via-gold-bright to-gold text-mahogany-deep px-7 py-3 rounded-lg text-xs font-bold hover:brightness-105 transition-all shadow-lg shadow-gold/20 flex items-center gap-2"
                             >
                                 <span>Khám phá sàn đấu giá</span>
                                 <ArrowRight className="w-4 h-4" />
                             </a>
                             <a 
                                 href="#appraisal-process" 
-                                className="border border-white/40 text-parchment hover:border-gold hover:text-gold px-7 py-3 rounded-sm text-xs font-semibold transition-all backdrop-blur-sm"
+                                className="border border-white/40 text-parchment hover:border-gold hover:text-gold px-7 py-3 rounded-lg text-xs font-semibold transition-all backdrop-blur-sm"
                             >
                                 Quy trình giám định
                             </a>
@@ -128,8 +96,8 @@ export default function Home() {
             {/* 2. KHỐI 3 ĐIỂM NHẤN GIÁM TUYỂN (CURATOR HIGHLIGHTS) */}
             <section className="max-w-7xl mx-auto px-6 py-16 -mt-8 relative z-20">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="bg-white border border-borderline p-6 rounded-sm shadow-luxury hover:border-gold/60 transition-all group flex gap-4 items-center">
-                        <div className="w-20 h-20 bg-[#EFEAE2] rounded-sm overflow-hidden shrink-0">
+                    <div className="bg-white border border-borderline p-6 rounded-2xl shadow-luxury hover:border-gold/60 transition-all group flex gap-4 items-center">
+                        <div className="w-20 h-20 bg-[#EFEAE2] rounded-lg overflow-hidden shrink-0">
                             <img src="https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?q=80&w=300" className="w-full h-full object-cover mix-blend-multiply group-hover:scale-110 transition-transform duration-500" alt="Gốm Sứ" />
                         </div>
                         <div>
@@ -141,8 +109,8 @@ export default function Home() {
                         </div>
                     </div>
 
-                    <div className="bg-white border border-borderline p-6 rounded-sm shadow-luxury hover:border-gold/60 transition-all group flex gap-4 items-center">
-                        <div className="w-20 h-20 bg-[#EFEAE2] rounded-sm overflow-hidden shrink-0">
+                    <div className="bg-white border border-borderline p-6 rounded-2xl shadow-luxury hover:border-gold/60 transition-all group flex gap-4 items-center">
+                        <div className="w-20 h-20 bg-[#EFEAE2] rounded-lg overflow-hidden shrink-0">
                             <img src="https://images.unsplash.com/photo-1596484552834-6a58f850e0a1?q=80&w=300" className="w-full h-full object-cover mix-blend-multiply group-hover:scale-110 transition-transform duration-500" alt="Đồ Gỗ" />
                         </div>
                         <div>
@@ -154,8 +122,8 @@ export default function Home() {
                         </div>
                     </div>
 
-                    <div className="bg-white border border-borderline p-6 rounded-sm shadow-luxury hover:border-gold/60 transition-all group flex gap-4 items-center">
-                        <div className="w-20 h-20 bg-[#EFEAE2] rounded-sm overflow-hidden shrink-0">
+                    <div className="bg-white border border-borderline p-6 rounded-2xl shadow-luxury hover:border-gold/60 transition-all group flex gap-4 items-center">
+                        <div className="w-20 h-20 bg-[#EFEAE2] rounded-lg overflow-hidden shrink-0">
                             <img src="https://images.unsplash.com/photo-1582561424760-0321d75e81fa?q=80&w=300" className="w-full h-full object-cover mix-blend-multiply group-hover:scale-110 transition-transform duration-500" alt="Tranh Thủy Mặc" />
                         </div>
                         <div>
@@ -187,7 +155,7 @@ export default function Home() {
                 </div>
 
                 {/* Filter Bar */}
-                <div className="bg-white border border-borderline p-4 rounded-sm shadow-sm mb-10 flex flex-wrap items-center justify-between gap-4">
+                <div className="bg-white border border-borderline p-4 rounded-2xl shadow-sm mb-10 flex flex-wrap items-center justify-between gap-4">
                     {/* Status Tabs */}
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-medium text-muted mr-2 flex items-center gap-1">
@@ -195,27 +163,27 @@ export default function Home() {
                         </span>
                         <button 
                             onClick={() => updateFilter('status', '')}
-                            className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-all ${currentStatus === '' ? 'bg-mahogany text-white' : 'bg-parchment text-charcoal hover:bg-parchment-dark'}`}
+                            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all ${currentStatus === '' ? 'bg-mahogany text-white' : 'bg-parchment text-charcoal hover:bg-parchment-dark'}`}
                         >
                             Tất cả
                         </button>
                         <button 
                             onClick={() => updateFilter('status', 'ACTIVE')}
-                            className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-all flex items-center gap-1.5 ${currentStatus === 'ACTIVE' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}
+                            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all flex items-center gap-1.5 ${currentStatus === 'ACTIVE' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}
                         >
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                             Đang diễn ra
                         </button>
                         <button 
                             onClick={() => updateFilter('status', 'PENDING')}
-                            className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-all flex items-center gap-1.5 ${currentStatus === 'PENDING' ? 'bg-amber-700 text-white shadow-sm' : 'bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
+                            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all flex items-center gap-1.5 ${currentStatus === 'PENDING' ? 'bg-amber-700 text-white shadow-sm' : 'bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
                         >
                             <Clock className="w-3.5 h-3.5 text-amber-600" />
                             Sắp bắt đầu
                         </button>
                         <button 
                             onClick={() => updateFilter('status', 'CLOSED')}
-                            className={`px-3.5 py-1.5 text-xs font-medium rounded-sm transition-all ${currentStatus === 'CLOSED' ? 'bg-stone-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}
+                            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all ${currentStatus === 'CLOSED' ? 'bg-stone-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}
                         >
                             Đã kết thúc
                         </button>
@@ -228,7 +196,7 @@ export default function Home() {
                             <select 
                                 value={currentCategory} 
                                 onChange={(e) => updateFilter('category_id', e.target.value)}
-                                className="bg-parchment border border-borderline text-xs font-medium text-charcoal px-3 py-1.5 rounded-sm outline-none focus:border-gold"
+                                className="bg-parchment border border-borderline text-xs font-medium text-charcoal px-3 py-1.5 rounded-lg outline-none focus:border-gold"
                             >
                                 <option value="">Tất cả phân loại cổ vật</option>
                                 {categories.map(c => (
@@ -247,13 +215,13 @@ export default function Home() {
                 </div>
 
                 {auctions.length === 0 && (
-                    <div className="text-center py-20 px-6 bg-white border border-dashed border-borderline rounded-sm">
+                    <div className="text-center py-20 px-6 bg-white border border-dashed border-borderline rounded-2xl">
                         <div className="w-12 h-12 rounded-full bg-parchment flex items-center justify-center mx-auto mb-3 text-muted">
                             <Search className="w-5 h-5" />
                         </div>
                         <h3 className="font-serif text-xl text-charcoal mb-2">Chưa có hiện vật nào phù hợp</h3>
                         <p className="text-xs text-muted max-w-sm mx-auto mb-4">Bạn vui lòng chuyển trạng thái bộ lọc hoặc quay trở lại trong phiên đấu giá tiếp theo.</p>
-                        <button onClick={() => { updateFilter('status', ''); updateFilter('category_id', ''); }} className="btn-luxury-dark text-xs">
+                        <button onClick={resetFilters} className="btn-luxury-dark rounded-lg text-xs">
                             Xem tất cả phiên đấu giá
                         </button>
                     </div>
@@ -272,7 +240,7 @@ export default function Home() {
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
-                        <div className="bg-parchment p-8 rounded-sm border border-borderline flex flex-col justify-between">
+                        <div className="bg-parchment p-8 rounded-2xl border border-borderline flex flex-col justify-between">
                             <div>
                                 <span className="font-serif text-4xl text-gold/60 font-bold block mb-4">01</span>
                                 <h3 className="font-serif text-xl text-charcoal font-bold mb-3">Hiển vi quang học & men</h3>
@@ -285,7 +253,7 @@ export default function Home() {
                             </div>
                         </div>
 
-                        <div className="bg-parchment p-8 rounded-sm border border-borderline flex flex-col justify-between">
+                        <div className="bg-parchment p-8 rounded-2xl border border-borderline flex flex-col justify-between">
                             <div>
                                 <span className="font-serif text-4xl text-gold/60 font-bold block mb-4">02</span>
                                 <h3 className="font-serif text-xl text-charcoal font-bold mb-3">Quang phổ huỳnh quang (XRF)</h3>
@@ -298,7 +266,7 @@ export default function Home() {
                             </div>
                         </div>
 
-                        <div className="bg-parchment p-8 rounded-sm border border-borderline flex flex-col justify-between">
+                        <div className="bg-parchment p-8 rounded-2xl border border-borderline flex flex-col justify-between">
                             <div>
                                 <span className="font-serif text-4xl text-gold/60 font-bold block mb-4">03</span>
                                 <h3 className="font-serif text-xl text-charcoal font-bold mb-3">Đối chiếu sử liệu cung đình</h3>
@@ -313,7 +281,7 @@ export default function Home() {
                     </div>
 
                     {/* Certificate Card Showcase */}
-                    <div className="bg-[#FAF7F2] border-2 border-gold/40 p-8 sm:p-12 rounded-sm max-w-4xl mx-auto shadow-luxury relative overflow-hidden">
+                    <div className="bg-[#FAF7F2] border-2 border-gold/40 p-8 sm:p-12 rounded-2xl max-w-4xl mx-auto shadow-luxury relative overflow-hidden">
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-8">
                             <div className="flex-1 text-left">
                                 <span className="seal-stamp mb-4">Bảo chứng độc bản</span>
@@ -322,10 +290,10 @@ export default function Home() {
                                     Mọi cổ vật sau phiên đấu giá thành công sẽ đi kèm chứng thư vật lý đóng triện son quốc gia cùng mã kiểm định bảo mật trực tuyến độc quyền.
                                 </p>
                                 <div className="flex flex-wrap gap-4">
-                                    <Link to="/ekyc" className="btn-luxury-dark text-xs">
+                                    <Link to="/ekyc" className="btn-luxury-dark rounded-lg text-xs">
                                         Xác thực danh tính eKYC
                                     </Link>
-                                    <Link to="/auctions" className="btn-luxury-outline text-xs">
+                                    <Link to="/auctions" className="btn-luxury-outline rounded-lg text-xs">
                                         Xem các bộ sưu tập
                                     </Link>
                                 </div>
@@ -350,7 +318,7 @@ export default function Home() {
 
             {/* 5. NEWSLETTER / BẢN TIN SƯU TẦM DI SẢN */}
             <section className="max-w-7xl mx-auto px-6 mb-16">
-                <div className="bg-gradient-to-r from-mahogany-deep via-mahogany to-mahogany-deep text-parchment p-10 lg:p-14 rounded-sm border border-gold/30 shadow-luxury flex flex-col lg:flex-row items-center justify-between gap-8">
+                <div className="bg-gradient-to-r from-mahogany-deep via-mahogany to-mahogany-deep text-parchment p-10 lg:p-14 rounded-2xl border border-gold/30 shadow-luxury flex flex-col lg:flex-row items-center justify-between gap-8">
                     <div className="max-w-xl text-left">
                         <span className="text-xs text-gold font-bold block mb-2">Bản tin đấu giá định kỳ</span>
                         <h3 className="text-2xl sm:text-3xl font-serif text-white font-bold mb-2">Đăng ký nhận thư mời đấu giá kín</h3>
@@ -365,9 +333,9 @@ export default function Home() {
                                 type="email" 
                                 required
                                 placeholder="Địa chỉ email của bạn..." 
-                                className="bg-white/95 text-charcoal px-4 py-3 text-xs outline-none focus:ring-2 focus:ring-gold flex-1 rounded-sm placeholder-muted"
+                                className="bg-white/95 text-charcoal px-4 py-3 text-xs outline-none focus:ring-2 focus:ring-gold flex-1 rounded-lg placeholder-muted"
                             />
-                            <button type="submit" className="bg-gold hover:bg-gold-bright text-mahogany-deep px-6 py-3 text-xs font-bold rounded-sm transition-all whitespace-nowrap shadow-md">
+                            <button type="submit" className="bg-gold hover:bg-gold-bright text-mahogany-deep px-6 py-3 text-xs font-bold rounded-lg transition-all whitespace-nowrap shadow-md">
                                 Đăng ký
                             </button>
                         </form>

@@ -10,15 +10,16 @@ Sau khi [khởi động ứng dụng](README.md#chạy-bằng-docker-compose), �
 | --- | --- |
 | `front_image` | Ảnh mặt trước, bắt buộc |
 | `back_image` | Ảnh mặt sau, bắt buộc |
-| `id_card_number` | Giá trị nhập tay dự phòng khi không đọc được số từ ảnh |
 
-[Dịch vụ đọc ảnh](backend/app/services/ekyc_service.py) thử quét QR bằng ZXing trên mặt sau rồi mặt trước. Nếu chưa có kết quả, dịch vụ dùng PaddleOCR trên mặt trước. PaddleOCR khởi tạo khi cần và được dùng lại trong cùng tiến trình.
+Mỗi ảnh tối đa 10 MB. Giao diện chuyển ảnh mà trình duyệt mở được sang JPEG trước khi gửi. Nếu không mở được ảnh, hãy xuất lại thành JPG hoặc PNG và chọn lại đúng mặt bị lỗi.
 
-Nếu cả hai cách đều thất bại, API nhận giá trị nhập tay có ít nhất 9 ký tự sau khi bỏ khoảng trắng ở hai đầu. API từ chối nếu không tìm được số hợp lệ theo các bước trên, số đã gắn với tài khoản khác hoặc tài khoản hiện tại đã xác minh.
+[Dịch vụ đọc ảnh](backend/app/services/ekyc_service.py) kiểm tra cả hai ảnh và quét mã QR bằng ZXing. Nếu hai mã cho hai số CCCD khác nhau, API yêu cầu chọn lại đúng cặp ảnh. Khi không có mã QR phù hợp, PaddleOCR đọc số trên mặt trước. Lần chạy OCR đầu tiên có thể cần tải mô hình.
+
+API chỉ dùng số 12 chữ số đọc được từ ảnh. Nếu không đọc được, tài khoản giữ nguyên trạng thái và người dùng cần chọn ảnh rõ hơn. Nếu dịch vụ OCR không hoạt động, API trả HTTP 503. Hệ thống vẫn kiểm tra trùng số CCCD giữa các tài khoản.
 
 ## Kết quả và lưu trữ
 
-Khi thành công, API trả về `message`, `id_card` và `auto_detected`. Giá trị `auto_detected` là `false` nếu API dùng số nhập tay. Trong MongoDB, ứng dụng cập nhật tài liệu của người dùng trong `users`.
+Khi thành công, API trả về `message`, `id_card` và `auto_detected`. Giá trị `auto_detected` luôn là `true`. Trong MongoDB, ứng dụng cập nhật tài liệu của người dùng trong `users`.
 
 | Trường | Giá trị |
 | --- | --- |
@@ -30,5 +31,5 @@ Khi thành công, API trả về `message`, `id_card` và `auto_detected`. Giá 
 
 ## Giới hạn
 
-- Trạng thái `VERIFIED` được cấp tự động. Việc đọc QR, OCR hoặc nhận số nhập tay chưa chứng minh giấy tờ là thật hoặc thuộc về người gửi.
-- [FastAPI](backend/app/main.py) phục vụ `/uploads/` công khai. Log của dịch vụ có thể chứa số CCCD, nội dung QR và văn bản OCR. Trước khi dùng giấy tờ thật, cần giới hạn quyền đọc ảnh và loại dữ liệu định danh khỏi log.
+- Trạng thái `VERIFIED` được cấp tự động. Việc đọc QR hoặc OCR chưa chứng minh giấy tờ là thật hoặc thuộc về người gửi.
+- [FastAPI](backend/app/main.py) phục vụ `/uploads/` công khai. Trước khi dùng giấy tờ thật, cần giới hạn quyền đọc ảnh và rà soát dữ liệu định danh trong log cũ.

@@ -12,6 +12,16 @@ const labels = {
   REJECTED: 'Từ chối',
 };
 
+function moderationColors(status) {
+  if (status === 'APPROVED' || status === 'AUTO_APPROVED') {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-900';
+  }
+  if (status === 'REJECTED') {
+    return 'border-red-200 bg-red-50 text-red-900';
+  }
+  return 'border-amber-200 bg-amber-50 text-amber-950';
+}
+
 export default function MyAuctions() {
   const [items, setItems] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -179,13 +189,13 @@ export default function MyAuctions() {
                   <p className="mt-1 text-xs text-muted">Mã phiên {item.id}</p>
                 </div>
               </div>
-              <span className="rounded-full bg-[#F5F0E7] px-3 py-1.5 text-xs font-semibold text-mahogany">
+              <span className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${moderationColors(item.moderation_status)}`}>
                 {labels[item.moderation_status] || 'Đang chờ duyệt'}
               </span>
             </div>
 
             {(item.moderation_reason || item.moderation_recommendations?.length > 0) && (
-              <div className="mt-4 rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <div className={`mt-4 rounded border p-4 text-sm ${moderationColors(item.moderation_status)}`}>
                 <div className="font-semibold">Phản hồi kiểm duyệt</div>
                 {item.moderation_reason && <p className="mt-1">{item.moderation_reason}</p>}
                 {item.moderation_recommendations?.map((tip, i) => (

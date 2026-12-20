@@ -78,6 +78,7 @@ def process_ended_auctions():
                 else:
                     _mark_failed(db, auction)
                 db.commit()
+            manager.catalog_changed()
             if bids:
                 # The bid list remains authoritative even after a Redis restart.
                 for bid in bids[3:]:
@@ -175,6 +176,8 @@ def process_pending_auctions():
             query = {**pending, "_id": doc["_id"], "start_time": doc["start_time"],
                      "moderation_status": status, "moderated_at": doc.get("moderated_at")}
             if status not in (None, "AUTO_APPROVED", "APPROVED"):
+                if doc.get("moderation_overdue_notified"):
+                    continue
                 query["moderation_overdue_notified"] = {"$ne": True}
                 if auctions.update_one(query, {"$set": {"moderation_overdue_notified": True}}).modified_count:
                     send_notification(db, doc["user_id"], "Phiên chưa được mở",
@@ -191,11 +194,13 @@ def process_pending_auctions():
             if doc.get("moderation_overdue_notified") or (approved and approved > doc["start_time"]):
                 flags = {"moderation_schedule_confirmation": True, "moderation_overdue_notified": True}
                 if auctions.update_one(query, {"$set": flags}).modified_count:
+                    manager.catalog_changed()
                     send_notification(db, doc["user_id"], "Xác nhận lịch đấu giá mới",
                                       "Phiên được duyệt sau giờ bắt đầu dự kiến. Hãy chọn lịch mới trong trang phiên đấu giá.",
                                       "auction_moderation", doc["_id"])
-            else:
-                auctions.update_one(query, {"$set": {"status": "ACTIVE"}})
+            elif auctions.update_one(query, {"$set": {"status": "ACTIVE"}}).modified_count:
+                manager.publish(doc["_id"], {"type": "auction_started"})
+                manager.catalog_changed()
         except Exception:
             logger.exception("Lỗi khi mở phiên %s", doc["_id"])
         finally:
@@ -204,12 +209,12 @@ def process_pending_auctions():
 
 def start_scheduler():
     scheduler = BackgroundScheduler()
-    # Chạy vòng lặp định kỳ mỗi 60 giây
+    # Đồng bộ các mốc trên đồng hồ đếm ngược với trạng thái thực trong MongoDB.
     scheduler.add_job(
         process_ended_auctions,
-        trigger=IntervalTrigger(minutes=1),
+        trigger=IntervalTrigger(seconds=1),
         id='auction_closer_job',
-        name='Scan and finish ended auctions every minute',
+        name='Finish ended auctions',
         replace_existing=True
     )
     # Cronjob bóc bùng hàng
@@ -223,9 +228,9 @@ def start_scheduler():
     # Cronjob Mở Phiên
     scheduler.add_job(
         process_pending_auctions,
-        trigger=IntervalTrigger(minutes=1),
+        trigger=IntervalTrigger(seconds=1),
         id='auction_starter_job',
-        name='Scan and start pending auctions every minute',
+        name='Start pending auctions',
         replace_existing=True
     )
     def recover_moderation():
@@ -237,4 +242,4 @@ def start_scheduler():
     scheduler.add_job(recover_moderation, trigger=IntervalTrigger(minutes=2),
                       id="moderation_recovery_job", name="Recover stuck moderation jobs", replace_existing=True)
     scheduler.start()
-    logger.info("Chạy thành công APScheduler chạy ngầm 1-phút/lần.")
+    logger.info("Đã khởi động lịch kiểm tra mở và đóng phiên mỗi giây.")
