@@ -8,6 +8,7 @@ from app.api.orders import router as orders_router
 from app.api.wallet import router as wallet_router
 from app.api.admin import router as admin_router
 from app.api.admin_moderation import router as admin_moderation_router
+from app.api.stripe_payments import router as stripe_payments_router
 from app.services.auction_closer import start_scheduler
 from contextlib import asynccontextmanager
 
@@ -15,6 +16,9 @@ from contextlib import asynccontextmanager
 async def lifespan(app: FastAPI):
     # Lifecycle Khởi động
     init_db()
+    from app.core.database import get_mongo_db
+    get_mongo_db().wallet_transactions.create_index("stripe_session_id", unique=True, sparse=True)
+    get_mongo_db().stripe_webhook_events.create_index("_id", unique=True)
     start_scheduler()
     yield
     # Lifecycle Tắt máy
@@ -43,6 +47,7 @@ app.include_router(orders_router)
 app.include_router(wallet_router)
 app.include_router(admin_router)
 app.include_router(admin_moderation_router)
+app.include_router(stripe_payments_router)
 
 @app.get("/")
 def read_root():

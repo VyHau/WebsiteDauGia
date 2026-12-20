@@ -62,6 +62,7 @@ Giao diện gọi API ở cùng tên máy với trang web, cổng `8000`. Chạy
 | PIN ví | Cần Firebase Authentication trên trình duyệt và tệp `backend/firebase-admin.json` ở backend. |
 | Lưu ảnh | Dùng `IMGBB_API_KEY` để tải lên ImgBB. Nếu thiếu khóa hoặc không tải được, backend ghi ảnh vào `backend/uploads/`. |
 | Kiểm duyệt phiên | Nếu thiếu `GEMINI_API_KEY` hoặc chưa bật `GEMINI_FREE_TIER_DATA_CONSENT`, phiên chờ Admin duyệt. Xem [cấu hình Gemini](GEMINI_MODERATION_GUIDE.md). |
+| Nạp tiền Stripe Sandbox | Cấu hình các biến `STRIPE_*` trong `.env` và chạy Stripe CLI. Xem [hướng dẫn Stripe](STRIPE_PAYMENT_GUIDE.md). |
 
 Không đưa `.env`, khóa dịch vụ hoặc ảnh người dùng lên Git. Đường dẫn `/uploads/` được phục vụ công khai. Dùng ảnh giả lập khi thử [xác minh CCCD](EKYC_GUIDE.md).
 
@@ -93,8 +94,8 @@ Trên PowerShell, đặt `$env:TEST_MONGODB_URL = "mongodb://localhost:27017"` r
 
 ## Giới hạn khi chạy thử
 
-- `POST /wallets/deposit` cộng tiền trực tiếp vào ví để thử nghiệm. Hệ thống chưa kết nối cổng thanh toán ngân hàng.
-- MongoDB trong Compose chạy độc lập. Nếu tiến trình dừng giữa các lần ghi ví, cần đối soát số dư, giao dịch và trạng thái đơn trước khi xử lý tiếp. Biên bản cũ thiếu trường `status` có thể bị bỏ qua khi quét quá hạn.
+- `POST /wallets/deposit` và `/wallets/deposit/request` đã vô hiệu hóa. Nạp tiền dùng Stripe Checkout Sandbox và webhook; MongoDB standalone dùng cập nhật ví nguyên tử có khóa idempotency để phục hồi sau crash. Xem [hướng dẫn Stripe](STRIPE_PAYMENT_GUIDE.md).
+- MongoDB trong Compose chạy độc lập. Các luồng hiện hữu khác vẫn không có transaction đa tài liệu. Biên bản cũ thiếu trường `status` có thể bị bỏ qua khi quét quá hạn.
 - Backend chạy APScheduler trong tiến trình API. Chạy một tiến trình lập lịch để tránh xử lý cùng tác vụ nhiều lần.
 - Trước khi triển khai, thay khóa JWT mặc định, giới hạn CORS và kiểm soát quyền truy cập ảnh cá nhân.
 
