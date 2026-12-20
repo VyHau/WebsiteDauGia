@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     
     FRONTEND_URL: str = "http://localhost:5173"
 
+    STRIPE_ENABLED: bool = False
+    STRIPE_SECRET_KEY: Optional[str] = None
+    STRIPE_PUBLISHABLE_KEY: Optional[str] = None
+    STRIPE_WEBHOOK_SECRET: Optional[str] = None
+    STRIPE_CURRENCY: str = "vnd"
+    STRIPE_SUCCESS_URL: str = "http://localhost:5173/payment/stripe/success?session_id={CHECKOUT_SESSION_ID}"
+    STRIPE_CANCEL_URL: str = "http://localhost:5173/profile"
+    STRIPE_MIN_AMOUNT: int = 20000
+    STRIPE_MAX_AMOUNT: int = 10000000
+
     # Gemini moderation is backend-only. Auto approval stays off until explicitly enabled.
     GEMINI_API_KEY: Optional[str] = None
     GEMINI_FREE_TIER_DATA_CONSENT: bool = False

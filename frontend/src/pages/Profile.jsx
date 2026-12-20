@@ -32,6 +32,7 @@ export default function Profile() {
     const [profile, setProfile] = useState(null);
     const [purchases, setPurchases] = useState([]);
     const [sales, setSales] = useState([]);
+    const [walletTransactions, setWalletTransactions] = useState([]);
     const [showShippingModal, setShowShippingModal] = useState(null); // Lưu order_id đang cần cập nhật
     const [shippingInfo, setShippingInfo] = useState({ carrier_name: '', tracking_number: '', estimated_delivery: '' });
     const [showReviewModal, setShowReviewModal] = useState(null); 
@@ -43,6 +44,8 @@ export default function Profile() {
     const [disputeSubmitting, setDisputeSubmitting] = useState(false);
     const [showDepositModal, setShowDepositModal] = useState(false);
     const [depositAmount, setDepositAmount] = useState(50000);
+    const [depositLoading, setDepositLoading] = useState(false);
+    const [depositError, setDepositError] = useState('');
     const [showSuccessPopup, setShowSuccessPopup] = useState(false);
     
     // States for PIN Setup
@@ -57,11 +60,21 @@ export default function Profile() {
 
     useEffect(() => {
         const queryParams = new URLSearchParams(location.search);
-        if (queryParams.get('payment_success') === 'true') {
-            setShowSuccessPopup(true);
-            // Clean up the URL
-            navigate('/profile', { replace: true });
-        }
+        const sessionId = queryParams.get('session_id');
+        if (!sessionId) return;
+        let alive = true;
+        let attempts = 0;
+        const poll = async () => {
+            try {
+                const { data } = await client.get(`/payments/stripe/status/${encodeURIComponent(sessionId)}`);
+                if (!alive) return;
+                if (data.status === 'SUCCESS') { setShowSuccessPopup(true); loadProfile(); navigate('/profile', { replace: true }); return; }
+                if (data.status === 'FAILED') { setDepositError('Thanh toán chưa hoàn tất. Bạn có thể thử lại.'); navigate('/profile', { replace: true }); return; }
+            } catch { /* Webhook may not have arrived yet. */ }
+            if (alive && ++attempts < 20) setTimeout(poll, 1500);
+        };
+        poll();
+        return () => { alive = false; };
     }, [location, navigate]);
 
     const loadProfile = () => {
@@ -82,6 +95,7 @@ export default function Profile() {
         client.get('/orders/me/sales')
             .then(res => setSales(res.data))
             .catch(console.error);
+        client.get('/wallets/transactions').then(res => setWalletTransactions(res.data)).catch(console.error);
     }, [navigate]);
 
     const handleUpdateShipping = async () => {
@@ -157,19 +171,17 @@ export default function Profile() {
 
     const handleDeposit = async () => {
         const amountNum = Number(depositAmount);
-        if (!depositAmount || isNaN(amountNum) || amountNum < 10000) {
-            alert("Vui lòng nhập số tiền hợp lệ (tối thiểu 10.000 VNĐ)");
+        if (!depositAmount || !Number.isInteger(amountNum) || amountNum < 20000 || amountNum > 10000000) {
+            setDepositError("Số tiền phải từ 20.000 đến 10.000.000 VNĐ.");
             return;
         }
+        setDepositLoading(true); setDepositError('');
         try {
-            const res = await client.post('/wallets/deposit', { amount: amountNum });
-            alert(res.data.message || `Nạp thành công ${amountNum.toLocaleString('vi-VN')} VNĐ vào ví!`);
-            setShowDepositModal(false);
-            setDepositAmount('');
-            loadProfile();
+            const res = await client.post('/wallets/deposit/stripe', { amount: amountNum });
+            window.location.assign(res.data.checkout_url);
         } catch (error) {
-            alert(error.response?.data?.detail || "Lỗi nạp tiền vào ví");
-        }
+            setDepositError(error.response?.data?.detail || "Lỗi tạo phiên thanh toán.");
+        } finally { setDepositLoading(false); }
     };
 
     useEffect(() => {
@@ -326,7 +338,7 @@ export default function Profile() {
                                 <label className="block text-[10px] tracking-widest uppercase text-muted mb-2 font-bold">Số tiền cần nạp (VNĐ)</label>
                                 <input 
                                     type="number" 
-                                    min="10000"
+                                    min="20000"
                                     step="10000"
                                     placeholder="Ví dụ: 100000" 
                                     className="input-luxury w-full font-mono text-base font-bold"
@@ -334,7 +346,7 @@ export default function Profile() {
                                     onChange={(e) => setDepositAmount(e.target.value)}
                                 />
                                 <div className="grid grid-cols-4 gap-2 mt-3">
-                                    {[50000, 100000, 500000, 1000000].map(val => (
+                                    {[20000, 50000, 100000, 200000, 500000, 1000000].map(val => (
                                         <button 
                                             key={val} 
                                             type="button" 
@@ -346,13 +358,16 @@ export default function Profile() {
                                     ))}
                                 </div>
                             </div>
+                            <div className="rounded-sm border border-borderline bg-parchment p-3 text-xs text-muted">Thanh toán bảo mật qua Stripe Checkout · Thẻ thử nghiệm Sandbox</div>
+                            {depositError && <p role="alert" className="text-sm text-red-700">{depositError}</p>}
                             <div className="pt-2">
                                 <button 
                                     type="button"
                                     onClick={handleDeposit} 
-                                    className="btn-luxury-gold w-full py-3.5 text-xs font-bold"
+                                    disabled={depositLoading}
+                                    className="btn-luxury-gold w-full py-3.5 text-xs font-bold disabled:opacity-60"
                                 >
-                                    Xác Nhận Nạp Tiền
+                                    {depositLoading ? 'Đang kết nối Stripe…' : 'Thanh toán bằng Stripe'}
                                 </button>
                             </div>
                             <div className="pt-2 border-t border-borderline">
@@ -620,6 +635,10 @@ export default function Profile() {
                            <button onClick={() => setShowDepositModal(true)} className="w-full btn-luxury-gold py-3 text-xs mb-3">
                                Nạp Thêm Tiền Vào Ví
                            </button>
+                           <div className="mt-5 border-t border-borderline pt-4">
+                               <h4 className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted">Lịch sử ví</h4>
+                               {walletTransactions.length ? <div className="max-h-48 space-y-2 overflow-y-auto">{walletTransactions.map(tx => <div key={tx._id} className="flex items-center justify-between gap-3 border-b border-borderline/60 py-2 text-xs"><span className="truncate text-muted">{tx._id} · {tx.status}</span><strong className="whitespace-nowrap">{Number(tx.amount || 0).toLocaleString('vi-VN')} đ</strong></div>)}</div> : <p className="text-xs text-muted">Chưa có giao dịch ví.</p>}
+                           </div>
 
                            {/* PIN Status */}
                            <div className="pt-4 border-t border-borderline">

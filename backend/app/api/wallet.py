@@ -63,37 +63,7 @@ def direct_deposit(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Nạp tiền trực tiếp vào ví người dùng"""
-    if payload.amount < 10000:
-        raise HTTPException(status_code=400, detail="Số tiền nạp tối thiểu là 10.000 VNĐ")
-
-    wallet = db.query(Wallet).filter(
-        Wallet.user_id == str(current_user.id),
-        Wallet.wallet_type == WalletType.USER_WALLET
-    ).first()
-
-    if not wallet:
-        raise HTTPException(status_code=404, detail="Không tìm thấy ví của người dùng")
-
-    ref_id = f"DEP_{uuid.uuid4().hex[:8]}"
-    transaction = WalletTransaction(
-        destination_wallet_id=wallet.id,
-        transaction_type=TransactionType.DEPOSIT,
-        amount=payload.amount,
-        reference_id=ref_id,
-        status=TransactionStatus.SUCCESS,
-        transaction_time=datetime.utcnow()
-    )
-    wallet.available_balance += payload.amount
-    db.add(transaction)
-    db.commit()
-    db.refresh(wallet)
-
-    return {
-        "message": f"Nạp thành công {int(payload.amount):,} VNĐ vào ví!",
-        "available_balance": float(wallet.available_balance),
-        "reference_id": ref_id
-    }
+    raise HTTPException(status_code=410, detail="Nạp trực tiếp đã bị vô hiệu hóa. Hãy dùng Stripe Sandbox.")
 
 @router.post("/deposit/request")
 def request_deposit(
@@ -101,5 +71,4 @@ def request_deposit(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Tương thích ngược: Nạp tiền trực tiếp vào ví"""
-    return direct_deposit(DepositRequest(amount=amount), db=db, current_user=current_user)
+    raise HTTPException(status_code=410, detail="Nạp trực tiếp đã bị vô hiệu hóa. Hãy dùng Stripe Sandbox.")
